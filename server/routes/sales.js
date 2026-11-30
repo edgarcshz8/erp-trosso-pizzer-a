@@ -200,12 +200,15 @@ router.post('/', requireAuth, async (req, res) => {
 
       // Deduct stock
       if (item.is_half_half) {
+        // Half-half: deduct 50% each pizza's ingredients
         if (item.half1_product_id) {
-          await deductStock(client, item.half1_product_id, item.size_id, item.quantity, sale.id, req.user.id, false);
+          await deductStock(client, item.half1_product_id, item.size_id, item.quantity, sale.id, req.user.id, true);
         }
         if (item.half2_product_id) {
-          await deductStock(client, item.half2_product_id, item.size_id, item.quantity, sale.id, req.user.id, false);
+          await deductStock(client, item.half2_product_id, item.size_id, item.quantity, sale.id, req.user.id, true);
         }
+        // Deduct main product base (masa) at 100%
+        await deductStock(client, item.product_id, item.size_id, item.quantity, sale.id, req.user.id, false);
       } else {
         await deductStock(client, item.product_id, item.size_id, item.quantity, sale.id, req.user.id, false);
       }
@@ -310,8 +313,9 @@ router.delete('/:id', requireAdmin, async (req, res) => {
         };
 
         if (item.is_half_half) {
-          if (item.half1_product_id) await restoreProduct(item.half1_product_id, item.size_id, qty);
-          if (item.half2_product_id) await restoreProduct(item.half2_product_id, item.size_id, qty);
+          if (item.half1_product_id) await restoreProduct(item.half1_product_id, item.size_id, qty * 0.5);
+          if (item.half2_product_id) await restoreProduct(item.half2_product_id, item.size_id, qty * 0.5);
+          await restoreProduct(item.product_id, item.size_id, qty);
         } else {
           await restoreProduct(item.product_id, item.size_id, qty);
         }
