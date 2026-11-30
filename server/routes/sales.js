@@ -257,19 +257,97 @@ router.patch('/:id/pay', requireAuth, async (req, res) => {
   }
 });
 
-// DELETE /api/sales/:id
+// DELETE /api/sales/:id — reverses all stock deductions then deletes
 router.delete('/:id', requireAdmin, async (req, res) => {
+  const client = await pool.connect();
   try {
+    await client.query('BEGIN');
+
     const { id } = req.params;
-    const result = await pool.query('SELECT * FROM sales WHERE id = $1', [id]);
-    if (!result.rows[0]) return res.status(404).json({ error: 'Venta no encontrada' });
+    const saleRes = await client.query('SELECT * FROM sales WHERE id = $1', [id]);
+    if (!saleRes.rows[0]) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ error: 'Venta no encontrada' });
+    }
+
+    // Load all items with product type
+    const itemsRes = await client.query(`
+      SELECT si.*, p.type as product_type
+      FROM sale_items si
+      JOIN products p ON si.product_id = p.id
+      WHERE si.sale_id = $1
+    `, [id]);
+
+    for (const item of itemsRes.rows) {
+      const qty = parseInt(item.quantity);
+
+      // --- Reverse product stock ---
+      if (item.product_type === 'reventa') {
+        await client.query(
+          'UPDATE products SET stock = stock + $1 WHERE id = $2',
+          [qty, item.product_id]
+        );
+      } else {
+        // elaborado: reverse via recipes
+        const restoreProduct = async (productId, sizeId, restoreQty) => {
+          let recipeQuery = 'SELECT * FROM recipes WHERE product_id = $1';
+          const recipeParams = [productId];
+          if (sizeId) {
+            recipeQuery += ' AND (size_id = $2 OR size_id IS NULL)';
+            recipeParams.push(sizeId);
+          } else {
+            recipeQuery += ' AND size_id IS NULL';
+          }
+          const recipes = await client.query(recipeQuery, recipeParams);
+          for (const recipe of recipes.rows) {
+            const addQty = parseFloat(recipe.quantity) * restoreQty;
+            await client.query(
+              'UPDATE supplies SET stock = stock + $1 WHERE id = $2',
+              [addQty, recipe.supply_id]
+            );
+            await client.query(
+              'INSERT INTO stock_movements (supply_id, type, quantity, reason, reference_id, created_by) VALUES ($1, $2, $3, $4, $5, $6)',
+              [recipe.supply_id, 'ajuste', addQty, `Anulación venta #${id}`, id, saleRes.rows[0].created_by]
+            );
+          }
+        };
+
+        if (item.is_half_half) {
+          if (item.half1_product_id) await restoreProduct(item.half1_product_id, item.size_id, qty * 0.5);
+          if (item.half2_product_id) await restoreProduct(item.half2_product_id, item.size_id, qty * 0.5);
+          await restoreProduct(item.product_id, item.size_id, qty);
+        } else {
+          await restoreProduct(item.product_id, item.size_id, qty);
+        }
+      }
+
+      // --- Reverse extras supply stock ---
+      const extrasRes = await client.query(`
+        SELECT sie.quantity, ei.supply_id, ei.quantity as recipe_qty
+        FROM sale_item_extras sie
+        JOIN extra_ingredients ei ON sie.extra_id = ei.id
+        WHERE sie.sale_item_id = $1 AND ei.supply_id IS NOT NULL
+      `, [item.id]);
+
+      for (const extra of extrasRes.rows) {
+        const addQty = parseFloat(extra.quantity) * parseFloat(extra.recipe_qty);
+        await client.query(
+          'UPDATE supplies SET stock = stock + $1 WHERE id = $2',
+          [addQty, extra.supply_id]
+        );
+      }
+    }
 
     // CASCADE deletes sale_items and sale_item_extras
-    await pool.query('DELETE FROM sales WHERE id = $1', [id]);
+    await client.query('DELETE FROM sales WHERE id = $1', [id]);
+    await client.query('COMMIT');
     res.json({ success: true });
   } catch (err) {
+    await client.query('ROLLBACK');
     console.error(err);
     res.status(500).json({ error: 'Error de servidor' });
+  } finally {
+    client.release();
   }
 });
 
