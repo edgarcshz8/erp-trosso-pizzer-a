@@ -113,7 +113,7 @@ export default function DeliveryModal({ open, onClose, onOrderPaid }) {
                   onClick={() => { setPayingOrder(order); setPayMethod('efectivo') }}
                   className="w-full py-2 bg-brand-red text-white rounded-xl text-sm font-semibold hover:bg-brand-red-dark transition-colors"
                 >
-                  Marcar como pagado
+                  🛵 Entregado al repartidor
                 </button>
               )}
             </div>
