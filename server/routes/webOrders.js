@@ -57,7 +57,7 @@ router.post('/api-key/regenerate', requireAdmin, async (req, res) => {
  * {
  *   "customer_name": "string (required)",
  *   "customer_address": "string",
- *   "retiro": "local" | "delivery",   // "local" = retiro en el local, "delivery" = despacho a domicilio
+ *   "fulfillment_type": "pickup" | "delivery",   // "pickup" = retiro en el local, "delivery" = despacho a domicilio
  *   "items": [
  *     {
  *       "product_name": "string",
@@ -75,7 +75,7 @@ router.post('/api-key/regenerate', requireAdmin, async (req, res) => {
  * }
  */
 router.post('/', requireApiKey, async (req, res) => {
-  const { customer_name, customer_address, retiro, items, subtotal, delivery_cost, total, payment_method, notes } = req.body;
+  const { customer_name, customer_address, fulfillment_type, items, subtotal, delivery_cost, total, payment_method, notes } = req.body;
 
   if (!customer_name?.trim()) {
     return res.status(400).json({ code: 'VALIDATION_ERROR', field: 'customer_name', message: 'customer_name es requerido.' });
@@ -87,18 +87,18 @@ router.post('/', requireApiKey, async (req, res) => {
     return res.status(400).json({ code: 'VALIDATION_ERROR', field: 'total', message: 'total es requerido y debe ser numérico.' });
   }
 
-  const retiroValue = retiro === 'local' ? 'local' : 'delivery';
+  const fulfillment = fulfillment_type === 'pickup' ? 'pickup' : 'delivery';
 
   try {
     const result = await pool.query(
       `INSERT INTO web_orders
-         (customer_name, customer_address, retiro, items, subtotal, delivery_cost, total, payment_method, notes)
+         (customer_name, customer_address, fulfillment_type, items, subtotal, delivery_cost, total, payment_method, notes)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
        RETURNING id, received_at`,
       [
         customer_name.trim(),
         customer_address?.trim() || null,
-        retiroValue,
+        fulfillment,
         JSON.stringify(items),
         parseFloat(subtotal) || 0,
         parseFloat(delivery_cost) || 0,

@@ -304,7 +304,7 @@ function WebOrderDetailModal({ order, onClose, onAccept, onReject }) {
           <div className="bg-gray-50 rounded-xl p-3">
             <div className="text-xs text-gray-400 mb-0.5">Tipo de entrega</div>
             <div className="font-semibold text-sm text-gray-800">
-              {order.retiro === 'local' ? '🏠 Retiro en el local' : '🛵 Delivery'}
+              {order.fulfillment_type === 'pickup' ? '🏠 Retiro en el local' : '🛵 Delivery'}
             </div>
           </div>
           <div className="bg-gray-50 rounded-xl p-3">
