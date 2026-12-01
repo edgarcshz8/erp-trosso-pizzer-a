@@ -124,10 +124,11 @@ router.post('/', requireApiKey, async (req, res) => {
 // GET /api/web-orders?status=pending&date_from=2026-01-01&date_to=2026-12-31
 router.get('/', requireAuth, async (req, res) => {
   try {
-    const { status, date_from, date_to } = req.query;
+    const { status, date_from, date_to, prep_status } = req.query;
     const params = [];
     const conditions = [];
     if (status) { conditions.push(`wo.status = $${params.length + 1}`); params.push(status); }
+    if (prep_status) { conditions.push(`wo.prep_status = $${params.length + 1}`); params.push(prep_status); }
     if (date_from) { conditions.push(`wo.received_at >= $${params.length + 1}`); params.push(date_from); }
     if (date_to) { conditions.push(`wo.received_at < ($${params.length + 1}::date + interval '1 day')`); params.push(date_to); }
     const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
