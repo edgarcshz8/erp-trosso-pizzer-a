@@ -7,7 +7,7 @@ import { formatCLP, formatDate } from '../../../lib/format'
 import { PlusIcon, PencilIcon, TrashIcon } from '@heroicons/react/24/outline'
 import LoadingSpinner from '../../../components/LoadingSpinner'
 
-const CATEGORIES = ['Arriendo', 'Servicios', 'Insumos', 'Personal', 'Marketing', 'Transporte', 'Mantenimiento', 'Otros']
+const CATEGORIES = ['Arriendo', 'Sueldos', 'Luz', 'Agua', 'Gas', 'Insumos', 'Personal', 'Marketing', 'Transporte', 'Mantenimiento', 'Otros']
 
 function ExpenseForm({ expense, onSave, onClose }) {
   const [form, setForm] = useState({
