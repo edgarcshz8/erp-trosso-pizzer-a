@@ -11,6 +11,8 @@ export default function CloseShiftModal({ shift, open, onClose, onSave }) {
   const [products, setProducts] = useState([])
   const [productCounts, setProductCounts] = useState({})
   const [loading, setLoading] = useState(false)
+  const [submitError, setSubmitError] = useState(null)
+  const [fieldErrors, setFieldErrors] = useState({})
 
   useEffect(() => {
     if (open && shift) {
@@ -21,6 +23,8 @@ export default function CloseShiftModal({ shift, open, onClose, onSave }) {
 
   const handleSubmit = async () => {
     setLoading(true)
+    setSubmitError(null)
+    setFieldErrors({})
     try {
       const product_counts = Object.entries(productCounts)
         .filter(([, qty]) => qty !== '' && parseFloat(qty) >= 0)
@@ -34,7 +38,33 @@ export default function CloseShiftModal({ shift, open, onClose, onSave }) {
       toast.success('Turno cerrado')
       onSave()
     } catch (err) {
-      toast.error(err.response?.data?.error || 'Error al cerrar turno')
+      if (!err.response) {
+        setSubmitError({
+          message: 'No pudimos conectarnos. Revisa tu internet e inténtalo de nuevo. Tus datos del arqueo no se perdieron.',
+          retryable: true,
+        })
+        return
+      }
+      const status = err.response.status
+      const data = err.response.data || {}
+      if (status === 401 || status === 403) {
+        setSubmitError({ message: 'Tu sesión expiró. Inicia sesión de nuevo para cerrar el turno.', retryable: false })
+        return
+      }
+      if (data.code === 'VALIDATION_ERROR' && data.field) {
+        setFieldErrors({ [data.field]: data.message })
+        setSubmitError({ message: data.message, retryable: false })
+        return
+      }
+      if (data.code === 'SHIFT_ALREADY_CLOSED') {
+        setSubmitError({ message: data.message, retryable: false })
+        return
+      }
+      const errorId = data.error_id ? ` (código: ${data.error_id})` : ''
+      setSubmitError({
+        message: data.message || `Ocurrió un error inesperado al cerrar el turno${errorId}. Inténtalo de nuevo o contacta a soporte.`,
+        retryable: true,
+      })
     } finally {
       setLoading(false)
     }
@@ -67,6 +97,25 @@ export default function CloseShiftModal({ shift, open, onClose, onSave }) {
         </>
       }>
       <div className="space-y-4">
+        {/* Inline submit error */}
+        {submitError && (
+          <div className="rounded-lg border border-red-200 bg-red-50 p-3 flex gap-2">
+            <ExclamationTriangleIcon className="w-5 h-5 text-red-500 shrink-0 mt-0.5" />
+            <div className="flex-1">
+              <p className="text-sm text-red-700">{submitError.message}</p>
+              {submitError.retryable && (
+                <button
+                  onClick={handleSubmit}
+                  disabled={loading}
+                  className="mt-2 text-xs font-medium text-red-700 underline hover:no-underline"
+                >
+                  Reintentar
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
         {/* Cash count */}
         <div>
           <div className="font-semibold text-sm text-gray-700 mb-3">Conteo físico de caja</div>
@@ -74,6 +123,7 @@ export default function CloseShiftModal({ shift, open, onClose, onSave }) {
             {methods.map(m => {
               const counted = parseFloat(form[m.key] || 0)
               const diff = form[m.key] !== '' ? counted - parseFloat(m.expected) : null
+              const fieldErr = fieldErrors[m.key]
               return (
                 <div key={m.key}>
                   <div className="flex items-center justify-between mb-1">
@@ -86,13 +136,18 @@ export default function CloseShiftModal({ shift, open, onClose, onSave }) {
                   </div>
                   <input
                     type="number"
-                    className="input"
+                    className={`input ${fieldErr ? 'border-red-400 focus:ring-red-300' : ''}`}
                     value={form[m.key]}
-                    onChange={e => setForm(f => ({ ...f, [m.key]: e.target.value }))}
+                    onChange={e => { setForm(f => ({ ...f, [m.key]: e.target.value })); setFieldErrors(fe => ({ ...fe, [m.key]: undefined })) }}
                     min="0"
                     placeholder="0"
                   />
-                  {diff !== null && (
+                  {fieldErr && (
+                    <p className="text-xs mt-1 text-red-600 flex items-center gap-1">
+                      <ExclamationTriangleIcon className="w-3.5 h-3.5" />{fieldErr}
+                    </p>
+                  )}
+                  {!fieldErr && diff !== null && (
                     <div className={`text-xs mt-1 font-medium flex items-center gap-1 ${diff === 0 ? 'text-emerald-600' : 'text-red-600'}`}>
                       {diff === 0
                         ? <><CheckCircleIcon className="w-3.5 h-3.5" /> Cuadra</>
