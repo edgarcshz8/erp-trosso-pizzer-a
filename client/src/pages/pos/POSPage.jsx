@@ -245,7 +245,7 @@ export default function POSPage() {
         ? `&date_from=${encodeURIComponent(currentShift.opened_at)}`
         : ''
       const [pendingR, activeR, oldPreparingR] = await Promise.all([
-        api.get(`/web-orders?status=pending${shiftFilter}`),
+        api.get('/web-orders?status=pending'),
         api.get(`/web-orders?status=accepted${shiftFilter}`),
         api.get('/web-orders?status=accepted&prep_status=preparing'),
       ])
