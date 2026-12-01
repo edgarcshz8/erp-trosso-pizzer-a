@@ -158,8 +158,11 @@ export default function ShiftsPage() {
   )
 }
 
+const PC_PAGE_SIZE = 10
+
 function ShiftDetailModal({ shift, onClose }) {
   const [detail, setDetail] = useState(null)
+  const [pcPage, setPcPage] = useState(1)
 
   const load = () => api.get(`/shifts/${shift.id}`).then(r => setDetail(r.data)).catch(() => {})
 
@@ -284,6 +287,51 @@ function ShiftDetailModal({ shift, onClose }) {
               )}
             </div>
           )}
+
+          {/* Product counts */}
+          {detail.product_counts?.length > 0 && (() => {
+            const totalPages = Math.ceil(detail.product_counts.length / PC_PAGE_SIZE)
+            const page = Math.min(pcPage, totalPages)
+            const rows = detail.product_counts.slice((page - 1) * PC_PAGE_SIZE, page * PC_PAGE_SIZE)
+            return (
+              <div>
+                <div className="flex items-center justify-between mb-2">
+                  <div className="font-semibold text-sm text-gray-700">
+                    Conteo de inventario al cierre <span className="text-gray-400 font-normal">({detail.product_counts.length} productos)</span>
+                  </div>
+                  {totalPages > 1 && (
+                    <div className="flex items-center gap-2 text-xs text-gray-500">
+                      <button onClick={() => setPcPage(p => Math.max(1, p - 1))} disabled={page === 1}
+                        className="px-2 py-1 rounded border border-gray-200 hover:bg-gray-50 disabled:opacity-40">‹</button>
+                      <span>{page} / {totalPages}</span>
+                      <button onClick={() => setPcPage(p => Math.min(totalPages, p + 1))} disabled={page === totalPages}
+                        className="px-2 py-1 rounded border border-gray-200 hover:bg-gray-50 disabled:opacity-40">›</button>
+                    </div>
+                  )}
+                </div>
+                <div className="rounded-xl overflow-hidden border border-gray-200">
+                  <table className="w-full text-sm">
+                    <thead className="bg-gray-50">
+                      <tr>
+                        <th className="px-4 py-2 text-left text-xs font-semibold text-gray-500 uppercase">Producto</th>
+                        <th className="px-4 py-2 text-right text-xs font-semibold text-gray-500 uppercase">Cantidad</th>
+                        <th className="px-4 py-2 text-left text-xs font-semibold text-gray-500 uppercase">Observación</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {rows.map(pc => (
+                        <tr key={pc.id} className="border-t border-gray-100">
+                          <td className="px-4 py-2.5 font-medium text-gray-800">{pc.product_name}</td>
+                          <td className="px-4 py-2.5 text-right text-gray-700 font-semibold tabular-nums">{parseFloat(pc.counted_qty)}</td>
+                          <td className="px-4 py-2.5 text-gray-400 italic text-xs">{pc.observation || '—'}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )
+          })()}
 
           {/* Cash movements */}
           {detail.movements.length > 0 && (
