@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useRef } from 'react'
 import Modal from './Modal'
 import api from '../lib/api'
 import toast from 'react-hot-toast'
@@ -13,6 +13,7 @@ export default function CloseShiftModal({ shift, open, onClose, onSave }) {
   const [loading, setLoading] = useState(false)
   const [submitError, setSubmitError] = useState(null)
   const [fieldErrors, setFieldErrors] = useState({})
+  const inputRefs = useRef({})
 
   useEffect(() => {
     if (open && shift) {
@@ -21,7 +22,29 @@ export default function CloseShiftModal({ shift, open, onClose, onSave }) {
     }
   }, [open, shift?.id])
 
+  const requiredMethods = [
+    { key: 'counted_cash',     label: 'Efectivo' },
+    { key: 'counted_transfer', label: 'Transferencia' },
+    { key: 'counted_card',     label: 'Tarjeta' },
+    { key: 'counted_junaeb',   label: 'Junaeb' },
+  ]
+
   const handleSubmit = async () => {
+    // Front-end required validation
+    const errors = {}
+    let firstErrorKey = null
+    for (const m of requiredMethods) {
+      if (form[m.key] === '') {
+        errors[m.key] = `El monto de ${m.label} es obligatorio. Ingresa 0 si no hubo ventas por ese medio.`
+        if (!firstErrorKey) firstErrorKey = m.key
+      }
+    }
+    if (firstErrorKey) {
+      setFieldErrors(errors)
+      inputRefs.current[firstErrorKey]?.focus()
+      return
+    }
+
     setLoading(true)
     setSubmitError(null)
     setFieldErrors({})
@@ -135,6 +158,7 @@ export default function CloseShiftModal({ shift, open, onClose, onSave }) {
                     )}
                   </div>
                   <input
+                    ref={el => { inputRefs.current[m.key] = el }}
                     type="number"
                     className={`input ${fieldErr ? 'border-red-400 focus:ring-red-300' : ''}`}
                     value={form[m.key]}
