@@ -39,6 +39,13 @@ export default function CloseShiftModal({ shift, open, onClose, onSave }) {
         if (!firstErrorKey) firstErrorKey = m.key
       }
     }
+    for (const p of products) {
+      const key = `product_${p.id}`
+      if ((productCounts[p.id] ?? '') === '') {
+        errors[key] = `Ingresa la cantidad de "${p.name}" (puede ser 0).`
+        if (!firstErrorKey) firstErrorKey = key
+      }
+    }
     if (firstErrorKey) {
       setFieldErrors(errors)
       inputRefs.current[firstErrorKey]?.focus()
@@ -189,26 +196,38 @@ export default function CloseShiftModal({ shift, open, onClose, onSave }) {
         {products.length > 0 && (
           <div className="border-t border-gray-100 pt-4">
             <div className="font-semibold text-sm text-gray-700 mb-1">Conteo de inventario de productos</div>
-            <p className="text-xs text-gray-400 mb-3">Ingresa la cantidad física disponible de cada producto. Deja en blanco los que no quieras registrar.</p>
+            <p className="text-xs text-gray-400 mb-3">Ingresa la cantidad física disponible de cada producto. Usa 0 si no hay stock.</p>
             <div className="space-y-4 max-h-64 overflow-y-auto pr-1">
               {Object.entries(productsByCategory).map(([cat, prods]) => (
                 <div key={cat}>
                   <div className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">{cat}</div>
                   <div className="space-y-2">
-                    {prods.map(p => (
-                      <div key={p.id} className="flex items-center gap-3">
-                        <span className="text-sm text-gray-700 flex-1 truncate">{p.name}</span>
-                        <input
-                          type="number"
-                          min="0"
-                          step="1"
-                          placeholder="—"
-                          className="input w-24 text-center"
-                          value={productCounts[p.id] ?? ''}
-                          onChange={e => setProductCounts(prev => ({ ...prev, [p.id]: e.target.value }))}
-                        />
-                      </div>
-                    ))}
+                    {prods.map(p => {
+                      const prodKey = `product_${p.id}`
+                      const prodErr = fieldErrors[prodKey]
+                      return (
+                        <div key={p.id} className="flex items-start gap-3">
+                          <span className="text-sm text-gray-700 flex-1 truncate pt-2">{p.name}</span>
+                          <div className="shrink-0">
+                            <input
+                              ref={el => { inputRefs.current[prodKey] = el }}
+                              type="number"
+                              min="0"
+                              step="1"
+                              placeholder="0"
+                              className={`input w-24 text-center ${prodErr ? 'border-red-400 focus:ring-red-300' : ''}`}
+                              value={productCounts[p.id] ?? ''}
+                              onChange={e => { setProductCounts(prev => ({ ...prev, [p.id]: e.target.value })); setFieldErrors(fe => ({ ...fe, [prodKey]: undefined })) }}
+                            />
+                            {prodErr && (
+                              <p className="text-xs mt-1 text-red-600 flex items-center gap-1">
+                                <ExclamationTriangleIcon className="w-3.5 h-3.5 shrink-0" />Requerido
+                              </p>
+                            )}
+                          </div>
+                        </div>
+                      )
+                    })}
                   </div>
                 </div>
               ))}
