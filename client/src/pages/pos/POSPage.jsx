@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react'
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import api from '../../lib/api'
 import { useShift } from '../../context/ShiftContext'
@@ -200,6 +200,8 @@ export default function POSPage() {
   const [webOrdersCount, setWebOrdersCount] = useState(0)
   const [deliveryCount, setDeliveryCount] = useState(0)
   const [showWebPanel, setShowWebPanel] = useState(false)
+  const showWebPanelRef = useRef(false)
+  useEffect(() => { showWebPanelRef.current = showWebPanel }, [showWebPanel])
   const [webPendingOrders, setWebPendingOrders] = useState([])
   const [webActiveOrders, setWebActiveOrders] = useState([])
   const [loadingWebPanel, setLoadingWebPanel] = useState(false)
@@ -246,7 +248,10 @@ export default function POSPage() {
     es.onmessage = (e) => {
       try {
         const data = JSON.parse(e.data)
-        if (data.type === 'new_order') fetchWebOrdersCount()
+        if (data.type === 'new_order') {
+          fetchWebOrdersCount()
+          if (showWebPanelRef.current) loadWebPanel()
+        }
       } catch {}
     }
     return () => es.close()
