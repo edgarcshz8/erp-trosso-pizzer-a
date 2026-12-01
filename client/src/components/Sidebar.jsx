@@ -5,13 +5,12 @@ import {
   HomeIcon, ShoppingCartIcon, ClipboardDocumentListIcon, CubeIcon,
   BeakerIcon, TagIcon, CurrencyDollarIcon, ChartBarIcon, UsersIcon,
   Cog6ToothIcon, ArrowRightOnRectangleIcon, TruckIcon, SparklesIcon,
-  RectangleGroupIcon, UserCircleIcon, GlobeAltIcon
+  RectangleGroupIcon, UserCircleIcon
 } from '@heroicons/react/24/outline'
 
 const NAV_ADMIN = [
   { to: '/dashboard', icon: HomeIcon, label: 'Dashboard' },
   { to: '/pos', icon: ShoppingCartIcon, label: 'Punto de Venta' },
-  { to: '/admin/web-orders', icon: GlobeAltIcon, label: 'Pedidos Web' },
   { to: '/admin/categories', icon: RectangleGroupIcon, label: 'Categorías' },
   { to: '/admin/products', icon: CubeIcon, label: 'Productos' },
   { to: '/admin/inventory', icon: BeakerIcon, label: 'Inventario' },

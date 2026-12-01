@@ -117,13 +117,16 @@ router.post('/', requireApiKey, async (req, res) => {
 
 // ── Authenticated endpoints ───────────────────────────────────────────────────
 
-// GET /api/web-orders?status=pending
+// GET /api/web-orders?status=pending&date_from=2026-01-01&date_to=2026-12-31
 router.get('/', requireAuth, async (req, res) => {
   try {
-    const { status } = req.query;
+    const { status, date_from, date_to } = req.query;
     const params = [];
-    let where = '';
-    if (status) { where = 'WHERE wo.status = $1'; params.push(status); }
+    const conditions = [];
+    if (status) { conditions.push(`wo.status = $${params.length + 1}`); params.push(status); }
+    if (date_from) { conditions.push(`wo.received_at >= $${params.length + 1}`); params.push(date_from); }
+    if (date_to) { conditions.push(`wo.received_at < ($${params.length + 1}::date + interval '1 day')`); params.push(date_to); }
+    const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
 
     const r = await pool.query(
       `SELECT wo.*, u.name as processed_by_name

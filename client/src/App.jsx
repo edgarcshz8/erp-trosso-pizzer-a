@@ -19,7 +19,6 @@ import ReportsPage from './pages/admin/reports/ReportsPage'
 import ExtrasPage from './pages/admin/extras/ExtrasPage'
 import CategoriesPage from './pages/admin/categories/CategoriesPage'
 import ProfilePage from './pages/profile/ProfilePage'
-import WebOrdersPage from './pages/admin/web-orders/WebOrdersPage'
 
 function RequireAuth({ children, adminOnly = false }) {
   const { isAuthenticated, user } = useAuth()
@@ -89,10 +88,7 @@ function AppRoutes() {
       <Route path="/admin/extras" element={
         <RequireAuth adminOnly><ExtrasPage /></RequireAuth>
       } />
-      <Route path="/admin/web-orders" element={
-        <RequireAuth adminOnly><ShiftProvider><WebOrdersPage /></ShiftProvider></RequireAuth>
-      } />
-      <Route path="/admin/categories" element={
+<Route path="/admin/categories" element={
         <RequireAuth adminOnly><CategoriesPage /></RequireAuth>
       } />
       <Route path="/profile" element={
