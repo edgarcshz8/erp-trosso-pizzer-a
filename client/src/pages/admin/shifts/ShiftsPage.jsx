@@ -13,15 +13,22 @@ import { ExclamationTriangleIcon, CheckCircleIcon, TrashIcon } from '@heroicons/
 function OpenShiftModal({ open, onClose, onSave }) {
   const [amount, setAmount] = useState('')
   const [loading, setLoading] = useState(false)
+  const [error, setError] = useState(null)
 
   const handleSubmit = async () => {
     setLoading(true)
+    setError(null)
     try {
       await api.post('/shifts/open', { opening_amount: parseFloat(amount) || 0 })
       toast.success('Turno abierto')
       onSave()
     } catch (err) {
-      toast.error(err.response?.data?.error || 'Error al abrir turno')
+      const data = err.response?.data || {}
+      if (data.code === 'SHIFT_ALREADY_OPEN') {
+        setError('Ya hay un turno abierto. Solo puede haber un turno activo a la vez. Recarga la página para ver el estado actual.')
+      } else {
+        setError(data.message || 'No se pudo abrir el turno. Inténtalo de nuevo.')
+      }
     } finally {
       setLoading(false)
     }
@@ -30,10 +37,18 @@ function OpenShiftModal({ open, onClose, onSave }) {
   return (
     <Modal open={open} onClose={onClose} title="Abrir turno de caja" size="sm"
       footer={<><button onClick={onClose} className="btn-ghost">Cancelar</button><button onClick={handleSubmit} disabled={loading} className="btn-primary">{loading ? 'Abriendo...' : 'Abrir turno'}</button></>}>
-      <div>
-        <label className="label">Fondo inicial de caja</label>
-        <input type="number" className="input" value={amount} onChange={e => setAmount(e.target.value)} placeholder="0" min="0" />
-        <p className="text-xs text-gray-400 mt-2">Ingresa el monto con el que abres la caja.</p>
+      <div className="space-y-3">
+        {error && (
+          <div className="rounded-lg border border-red-200 bg-red-50 p-3 flex gap-2 text-sm text-red-700">
+            <ExclamationTriangleIcon className="w-4 h-4 shrink-0 mt-0.5" />
+            {error}
+          </div>
+        )}
+        <div>
+          <label className="label">Fondo inicial de caja</label>
+          <input type="number" className="input" value={amount} onChange={e => setAmount(e.target.value)} placeholder="0" min="0" />
+          <p className="text-xs text-gray-400 mt-2">Ingresa el monto con el que abres la caja.</p>
+        </div>
       </div>
     </Modal>
   )
