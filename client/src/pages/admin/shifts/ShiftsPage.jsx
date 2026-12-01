@@ -101,8 +101,10 @@ export default function ShiftsPage() {
   const [prevCounts, setPrevCounts] = useState([])
   const [showCountReview, setShowCountReview] = useState(false)
   const [countObservations, setCountObservations] = useState({})
-  const [pendingObservations, setPendingObservations] = useState([])
+  const [reviewOpeningAmount, setReviewOpeningAmount] = useState('')
   const [loadingPreOpen, setLoadingPreOpen] = useState(false)
+  const [openingShift, setOpeningShift] = useState(false)
+  const [openShiftError, setOpenShiftError] = useState(null)
 
   const handlePreOpen = async () => {
     setLoadingPreOpen(true)
@@ -111,6 +113,8 @@ export default function ShiftsPage() {
       if (r.data.length > 0) {
         setPrevCounts(r.data)
         setCountObservations({})
+        setReviewOpeningAmount('')
+        setOpenShiftError(null)
         setShowCountReview(true)
       } else {
         setShowOpen(true)
@@ -119,6 +123,33 @@ export default function ShiftsPage() {
       setShowOpen(true)
     } finally {
       setLoadingPreOpen(false)
+    }
+  }
+
+  const handleOpenShiftFromReview = async () => {
+    setOpeningShift(true)
+    setOpenShiftError(null)
+    try {
+      const count_observations = Object.entries(countObservations)
+        .filter(([, v]) => v && v.trim() !== '')
+        .map(([id, observation]) => ({ id: parseInt(id), observation }))
+      await api.post('/shifts/open', {
+        opening_amount: parseFloat(reviewOpeningAmount) || 0,
+        count_observations,
+      })
+      toast.success('Turno abierto')
+      setShowCountReview(false)
+      load()
+      refresh()
+    } catch (err) {
+      const data = err.response?.data || {}
+      setOpenShiftError(
+        data.code === 'SHIFT_ALREADY_OPEN'
+          ? 'Ya hay un turno abierto. Solo puede haber uno activo a la vez.'
+          : data.message || 'No se pudo abrir el turno. Inténtalo de nuevo.'
+      )
+    } finally {
+      setOpeningShift(false)
     }
   }
 
@@ -196,56 +227,66 @@ export default function ShiftsPage() {
         footer={
           <>
             <button onClick={() => setShowCountReview(false)} className="btn-ghost">Cancelar</button>
-            <button
-              onClick={() => {
-                const obs = Object.entries(countObservations)
-                  .filter(([, v]) => v && v.trim() !== '')
-                  .map(([id, observation]) => ({ id: parseInt(id), observation }))
-                setPendingObservations(obs)
-                setShowCountReview(false)
-                setShowOpen(true)
-              }}
-              className="btn-primary"
-            >
-              Continuar →
+            <button onClick={handleOpenShiftFromReview} disabled={openingShift} className="btn-primary">
+              {openingShift ? 'Abriendo...' : 'Abrir turno'}
             </button>
           </>
         }
       >
-        <p className="text-sm text-gray-500 mb-4">
-          Verifica el conteo registrado al cierre del turno anterior. Agrega una observación si algo no cuadra.
-        </p>
-        <div className="max-h-80 overflow-y-auto">
-          <table className="w-full text-sm">
-            <thead className="bg-gray-50 border-b border-gray-200 sticky top-0">
-              <tr>
-                <th className="px-3 py-2 text-left text-xs font-semibold text-gray-500 uppercase">Producto</th>
-                <th className="px-3 py-2 text-center text-xs font-semibold text-gray-500 uppercase">Cant. registrada</th>
-                <th className="px-3 py-2 text-left text-xs font-semibold text-gray-500 uppercase">Observación</th>
-              </tr>
-            </thead>
-            <tbody>
-              {prevCounts.map(c => (
-                <tr key={c.id} className="border-b border-gray-100">
-                  <td className="px-3 py-2 font-medium text-gray-800">{c.product_name}</td>
-                  <td className="px-3 py-2 text-center text-gray-700 tabular-nums">{parseFloat(c.counted_qty)}</td>
-                  <td className="px-3 py-2">
-                    <input
-                      type="text"
-                      className="input py-1 text-sm"
-                      placeholder="Sin novedad..."
-                      value={countObservations[c.id] || ''}
-                      onChange={e => setCountObservations(prev => ({ ...prev, [c.id]: e.target.value }))}
-                    />
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <div className="space-y-4">
+          {openShiftError && (
+            <div className="rounded-lg border border-red-200 bg-red-50 p-3 flex gap-2 text-sm text-red-700">
+              <ExclamationTriangleIcon className="w-4 h-4 shrink-0 mt-0.5" />
+              {openShiftError}
+            </div>
+          )}
+          <div>
+            <label className="label">Fondo inicial de caja</label>
+            <input
+              type="number"
+              className="input"
+              value={reviewOpeningAmount}
+              onChange={e => setReviewOpeningAmount(e.target.value)}
+              placeholder="0"
+              min="0"
+            />
+          </div>
+          <div>
+            <div className="font-semibold text-sm text-gray-700 mb-1">Conteo del turno anterior</div>
+            <p className="text-xs text-gray-400 mb-3">Agrega una observación si algo no cuadra con el inventario actual.</p>
+            <div className="max-h-72 overflow-y-auto">
+              <table className="w-full text-sm">
+                <thead className="bg-gray-50 border-b border-gray-200 sticky top-0">
+                  <tr>
+                    <th className="px-3 py-2 text-left text-xs font-semibold text-gray-500 uppercase">Producto</th>
+                    <th className="px-3 py-2 text-center text-xs font-semibold text-gray-500 uppercase">Cant.</th>
+                    <th className="px-3 py-2 text-left text-xs font-semibold text-gray-500 uppercase">Observación</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {prevCounts.map(c => (
+                    <tr key={c.id} className="border-b border-gray-100">
+                      <td className="px-3 py-2 font-medium text-gray-800">{c.product_name}</td>
+                      <td className="px-3 py-2 text-center text-gray-700 tabular-nums">{parseFloat(c.counted_qty)}</td>
+                      <td className="px-3 py-2">
+                        <input
+                          type="text"
+                          className="input py-1 text-sm"
+                          placeholder="Sin novedad..."
+                          value={countObservations[c.id] || ''}
+                          onChange={e => setCountObservations(prev => ({ ...prev, [c.id]: e.target.value }))}
+                        />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
         </div>
       </Modal>
 
-      <OpenShiftModal open={showOpen} onClose={() => setShowOpen(false)} observations={pendingObservations} onSave={() => { setShowOpen(false); setPendingObservations([]); load(); refresh() }} />
+      <OpenShiftModal open={showOpen} onClose={() => setShowOpen(false)} onSave={() => { setShowOpen(false); load(); refresh() }} />
       {closingShift && <CloseShiftModal shift={closingShift} open={true} onClose={() => setClosingShift(null)} onSave={() => { setClosingShift(null); load(); refresh() }} />}
       {movementShift && <MovementModal shift={movementShift} open={true} onClose={() => setMovementShift(null)} onSave={() => { setMovementShift(null); load() }} />}
 

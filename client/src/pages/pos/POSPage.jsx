@@ -547,18 +547,31 @@ export default function POSPage() {
           <>
             <button onClick={() => setShowCountReview(false)} className="btn-ghost">Cancelar</button>
             <button
-              onClick={() => { setShowCountReview(false); setShowOpenShift(true) }}
+              onClick={() => handleOpenShift(countObservations)}
+              disabled={openShiftLoading}
               className="btn-primary"
             >
-              Continuar →
+              {openShiftLoading ? 'Abriendo...' : 'Abrir turno'}
             </button>
           </>
         }
       >
-        <p className="text-sm text-gray-500 mb-4">
-          Verifica el conteo registrado al cierre del turno anterior. Agrega una observación si algo no cuadra.
+        <div className="mb-4">
+          <label className="label">Fondo inicial de caja</label>
+          <input
+            type="number"
+            value={openingAmount}
+            onChange={e => setOpeningAmount(e.target.value)}
+            className="input"
+            placeholder="0"
+            min="0"
+          />
+        </div>
+        <div className="font-semibold text-sm text-gray-700 mb-1">Conteo del turno anterior</div>
+        <p className="text-sm text-gray-500 mb-3">
+          Agrega una observación si algo no cuadra con el inventario actual.
         </p>
-        <div className="max-h-80 overflow-y-auto">
+        <div className="max-h-64 overflow-y-auto">
           <table className="w-full text-sm">
             <thead className="bg-gray-50 border-b border-gray-200 sticky top-0">
               <tr>
