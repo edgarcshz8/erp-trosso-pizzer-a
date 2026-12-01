@@ -302,6 +302,12 @@ function WebOrderDetailModal({ order, onClose, onAccept, onReject }) {
             <div className="font-semibold text-sm text-gray-800 capitalize">{order.payment_method || '—'}</div>
           </div>
           <div className="bg-gray-50 rounded-xl p-3">
+            <div className="text-xs text-gray-400 mb-0.5">Tipo de entrega</div>
+            <div className="font-semibold text-sm text-gray-800">
+              {order.retiro === 'local' ? '🏠 Retiro en el local' : '🛵 Delivery'}
+            </div>
+          </div>
+          <div className="bg-gray-50 rounded-xl p-3">
             <div className="text-xs text-gray-400 mb-0.5">Recibido</div>
             <div className="font-semibold text-sm text-gray-800">{formatDateTime(order.received_at)}</div>
           </div>
@@ -454,6 +460,7 @@ function WebOrdersReport({ dateFrom, dateTo }) {
                 <th className="px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase">Cliente</th>
                 <th className="px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase">Dirección</th>
                 <th className="px-4 py-3 text-right text-xs font-semibold text-gray-500 uppercase">Total</th>
+                <th className="px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase">Entrega</th>
                 <th className="px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase">Pago</th>
                 <th className="px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase">Estado</th>
                 <th className="px-4 py-3"></th>
@@ -467,6 +474,7 @@ function WebOrdersReport({ dateFrom, dateTo }) {
                   <td className="px-4 py-3 font-medium text-gray-800">{o.customer_name}</td>
                   <td className="px-4 py-3 text-gray-500 max-w-[180px] truncate">{o.customer_address || '—'}</td>
                   <td className="px-4 py-3 text-right font-semibold text-brand-red">{formatCLP(o.total)}</td>
+                  <td className="px-4 py-3 text-gray-500 text-xs">{o.retiro === 'local' ? 'Retiro local' : 'Delivery'}</td>
                   <td className="px-4 py-3 text-gray-500 capitalize">{o.payment_method || '—'}</td>
                   <td className="px-4 py-3">
                     <Badge variant={STATUS_VARIANT[o.status]}>{STATUS_LABEL[o.status]}</Badge>
@@ -479,7 +487,7 @@ function WebOrdersReport({ dateFrom, dateTo }) {
                 </tr>
               ))}
               {orders.length === 0 && (
-                <tr><td colSpan={8} className="py-10 text-center text-gray-400">No hay pedidos en este período</td></tr>
+                <tr><td colSpan={9} className="py-10 text-center text-gray-400">No hay pedidos en este período</td></tr>
               )}
             </tbody>
           </table>
