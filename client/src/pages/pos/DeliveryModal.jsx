@@ -104,7 +104,7 @@ export default function DeliveryModal({ open, onClose, onOrderPaid }) {
                       disabled={loading}
                       className="btn-primary text-sm flex-1"
                     >
-                      Confirmar pago
+                      Confirmar entrega al repartidor
                     </button>
                   </div>
                 </div>
