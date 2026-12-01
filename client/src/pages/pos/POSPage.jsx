@@ -244,12 +244,19 @@ export default function POSPage() {
       const shiftFilter = currentShift?.opened_at
         ? `&date_from=${encodeURIComponent(currentShift.opened_at)}`
         : ''
-      const [pendingR, activeR] = await Promise.all([
+      const [pendingR, activeR, oldPreparingR] = await Promise.all([
         api.get(`/web-orders?status=pending${shiftFilter}`),
         api.get(`/web-orders?status=accepted${shiftFilter}`),
+        api.get('/web-orders?status=accepted&prep_status=preparing'),
       ])
+      // Merge current-shift accepted + still-preparing from previous shifts (dedup by id)
+      const currentIds = new Set(activeR.data.map(o => o.id))
+      const merged = [
+        ...activeR.data,
+        ...oldPreparingR.data.filter(o => !currentIds.has(o.id)),
+      ]
       setWebPendingOrders(pendingR.data)
-      setWebActiveOrders(activeR.data)
+      setWebActiveOrders(merged)
     } catch {}
     setLoadingWebPanel(false)
   }
