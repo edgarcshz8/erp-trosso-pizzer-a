@@ -284,6 +284,7 @@ export default function POSPage() {
     try {
       await api.patch(`/web-orders/${id}/prep-status`, { prep_status: 'done' })
       setWebActiveOrders(prev => prev.map(o => o.id === id ? { ...o, prep_status: 'done' } : o))
+      fetchDeliveryCount()
     } catch {
       toast.error('Error al actualizar estado')
     }

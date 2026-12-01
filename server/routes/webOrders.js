@@ -170,13 +170,12 @@ router.patch('/:id/accept', requireAuth, async (req, res) => {
     const shiftId = shiftR.rows[0]?.id || null;
 
     const items = Array.isArray(order.items) ? order.items : JSON.parse(order.items);
-    const saleChannel = order.fulfillment_type === 'delivery' ? 'delivery' : 'web';
 
-    // delivery orders use channel='delivery' so they appear in the delivery panel
+    // Always start as channel='web'; delivery orders move to channel='delivery' when prep_status='done'
     const saleR = await pool.query(
       `INSERT INTO sales (shift_id, channel, status, payment_method, subtotal, discount, total,
          customer_name, customer_address, created_by)
-       VALUES ($1,$8,'pending',$2,$3,0,$4,$5,$6,$7) RETURNING id`,
+       VALUES ($1,'web','pending',$2,$3,0,$4,$5,$6,$7) RETURNING id`,
       [
         shiftId,
         order.payment_method || null,
@@ -185,7 +184,6 @@ router.patch('/:id/accept', requireAuth, async (req, res) => {
         order.customer_name,
         order.customer_address || null,
         req.user.id,
-        saleChannel,
       ]
     );
     const saleId = saleR.rows[0].id;
@@ -240,10 +238,18 @@ router.patch('/:id/prep-status', requireAuth, async (req, res) => {
   }
   try {
     const r = await pool.query(
-      `UPDATE web_orders SET prep_status=$1 WHERE id=$2 AND status='accepted' RETURNING id`,
+      `UPDATE web_orders SET prep_status=$1 WHERE id=$2 AND status='accepted' RETURNING id, sale_id, fulfillment_type`,
       [prep_status, id]
     );
     if (!r.rows[0]) return res.status(404).json({ code: 'NOT_FOUND', message: 'Pedido no encontrado o no aceptado.' });
+
+    // When marked done and it's a delivery order, move the sale to channel='delivery'
+    // so it appears in the delivery panel for the driver
+    const { sale_id, fulfillment_type } = r.rows[0];
+    if (prep_status === 'done' && fulfillment_type === 'delivery' && sale_id) {
+      await pool.query(`UPDATE sales SET channel='delivery' WHERE id=$1`, [sale_id]);
+    }
+
     res.json({ success: true });
   } catch (err) {
     res.status(500).json({ code: 'INTERNAL_ERROR', message: 'Error al actualizar estado.' });
