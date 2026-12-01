@@ -9,6 +9,7 @@ export default function SettingsPage() {
     business_name: '',
     voucher_text: '',
     half_half_rule: 'expensive',
+    pizza_slice_pct: '25',
     business_day_end: '04:00',
   })
   const [loading, setLoading] = useState(true)
@@ -61,6 +62,21 @@ export default function SettingsPage() {
                 <option value="average">Promedio de ambas</option>
               </select>
               <p className="text-xs text-gray-400 mt-1">Define cómo se calcula el precio de la pizza mitad y mitad.</p>
+            </div>
+            <div>
+              <label className="label">Porcentaje de un trozo</label>
+              <div className="flex items-center gap-2">
+                <input
+                  type="number"
+                  min="1"
+                  max="100"
+                  className="input w-28"
+                  value={settings.pizza_slice_pct || '25'}
+                  onChange={e => setSettings(s => ({ ...s, pizza_slice_pct: e.target.value }))}
+                />
+                <span className="text-sm text-gray-500">% del total de la pizza</span>
+              </div>
+              <p className="text-xs text-gray-400 mt-1">Cuánto stock descuenta un trozo respecto a una pizza entera (ej: 25 = ¼ de pizza).</p>
             </div>
           </div>
 

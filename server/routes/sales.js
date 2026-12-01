@@ -8,12 +8,16 @@ async function deductStock(client, productId, sizeId, quantity, saleId, userId, 
   if (!prodResult.rows[0]) return;
   const product = prodResult.rows[0];
 
-  // Resolve portion multiplier: portion_pct on the size takes priority, then isHalfHalf
+  // Resolve portion multiplier: global pizza_slice_pct setting for trozo sizes, then isHalfHalf
   let multiplier = isHalfHalf ? 0.5 : 1;
   if (sizeId) {
-    const sizeRes = await client.query('SELECT portion_pct FROM product_sizes WHERE id = $1', [sizeId]);
-    const pct = sizeRes.rows[0]?.portion_pct;
-    if (pct != null) multiplier = parseFloat(pct) / 100;
+    const sizeRes = await client.query('SELECT name FROM product_sizes WHERE id = $1', [sizeId]);
+    const sizeName = (sizeRes.rows[0]?.name || '').toLowerCase();
+    if (sizeName.includes('trozo')) {
+      const settingRes = await client.query("SELECT value FROM settings WHERE key = 'pizza_slice_pct'");
+      const pct = settingRes.rows[0]?.value;
+      if (pct != null) multiplier = parseFloat(pct) / 100;
+    }
   }
 
   if (product.type === 'elaborado') {
