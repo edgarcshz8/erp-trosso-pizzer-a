@@ -170,12 +170,13 @@ router.patch('/:id/accept', requireAuth, async (req, res) => {
     const shiftId = shiftR.rows[0]?.id || null;
 
     const items = Array.isArray(order.items) ? order.items : JSON.parse(order.items);
+    const saleChannel = order.fulfillment_type === 'delivery' ? 'delivery' : 'web';
 
-    // Create sale with channel='web', status='pending' (payment not yet confirmed)
+    // delivery orders use channel='delivery' so they appear in the delivery panel
     const saleR = await pool.query(
       `INSERT INTO sales (shift_id, channel, status, payment_method, subtotal, discount, total,
          customer_name, customer_address, created_by)
-       VALUES ($1,'web','pending',$2,$3,0,$4,$5,$6,$7) RETURNING id`,
+       VALUES ($1,$8,'pending',$2,$3,0,$4,$5,$6,$7) RETURNING id`,
       [
         shiftId,
         order.payment_method || null,
@@ -184,6 +185,7 @@ router.patch('/:id/accept', requireAuth, async (req, res) => {
         order.customer_name,
         order.customer_address || null,
         req.user.id,
+        saleChannel,
       ]
     );
     const saleId = saleR.rows[0].id;

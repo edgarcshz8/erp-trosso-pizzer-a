@@ -12,7 +12,7 @@ const METHODS = [
   { id: 'junaeb', label: 'Junaeb' },
 ]
 
-export default function DeliveryModal({ open, onClose }) {
+export default function DeliveryModal({ open, onClose, onOrderPaid }) {
   const [orders, setOrders] = useState([])
   const [loading, setLoading] = useState(false)
   const [payingOrder, setPayingOrder] = useState(null)
@@ -36,6 +36,7 @@ export default function DeliveryModal({ open, onClose }) {
       toast.success('Pedido marcado como pagado')
       setPayingOrder(null)
       fetchOrders()
+      onOrderPaid?.()
     } catch (err) {
       toast.error('Error al actualizar pedido')
     } finally {

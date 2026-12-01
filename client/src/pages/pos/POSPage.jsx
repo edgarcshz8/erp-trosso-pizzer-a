@@ -198,6 +198,7 @@ export default function POSPage() {
 
   const [settings, setSettings] = useState({})
   const [webOrdersCount, setWebOrdersCount] = useState(0)
+  const [deliveryCount, setDeliveryCount] = useState(0)
   const [showWebPanel, setShowWebPanel] = useState(false)
   const [webPendingOrders, setWebPendingOrders] = useState([])
   const [webActiveOrders, setWebActiveOrders] = useState([])
@@ -219,16 +220,23 @@ export default function POSPage() {
     api.get('/settings').then(r => setSettings(r.data)).catch(() => {})
   }, [])
 
-  // Poll for pending web orders every 30 seconds
   const fetchWebOrdersCount = useCallback(() => {
     api.get('/web-orders/pending-count').then(r => setWebOrdersCount(r.data.count)).catch(() => {})
   }, [])
 
+  const fetchDeliveryCount = useCallback(() => {
+    api.get('/sales/delivery-count').then(r => setDeliveryCount(r.data.count)).catch(() => {})
+  }, [])
+
   useEffect(() => {
     fetchWebOrdersCount()
-    const interval = setInterval(fetchWebOrdersCount, 30000)
+    fetchDeliveryCount()
+    const interval = setInterval(() => {
+      fetchWebOrdersCount()
+      fetchDeliveryCount()
+    }, 30000)
     return () => clearInterval(interval)
-  }, [fetchWebOrdersCount])
+  }, [fetchWebOrdersCount, fetchDeliveryCount])
 
   const loadWebPanel = async () => {
     setLoadingWebPanel(true)
@@ -254,6 +262,7 @@ export default function POSPage() {
       toast.success('Pedido aceptado')
       loadWebPanel()
       fetchWebOrdersCount()
+      fetchDeliveryCount()
     } catch (err) {
       toast.error(err.response?.data?.message || 'Error al aceptar pedido')
     }
@@ -564,11 +573,16 @@ export default function POSPage() {
         )}
 
         <button
-          onClick={() => setShowDelivery(true)}
+          onClick={() => { setShowDelivery(true); fetchDeliveryCount() }}
           className="relative p-3 hover:bg-gray-100 rounded-xl transition-colors"
           title="Delivery"
         >
           <TruckIcon className="w-5 h-5 text-gray-500" />
+          {deliveryCount > 0 && (
+            <span className="absolute -top-0.5 -right-0.5 w-5 h-5 bg-brand-red text-white rounded-full text-xs flex items-center justify-center font-bold">
+              {deliveryCount > 9 ? '9+' : deliveryCount}
+            </span>
+          )}
         </button>
 
         <button
@@ -785,6 +799,7 @@ export default function POSPage() {
       <DeliveryModal
         open={showDelivery}
         onClose={() => setShowDelivery(false)}
+        onOrderPaid={fetchDeliveryCount}
       />
 
       {/* Count review modal — shown before opening shift if previous counts exist */}

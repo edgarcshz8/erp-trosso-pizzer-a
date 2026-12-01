@@ -55,6 +55,16 @@ async function deductStock(client, productId, sizeId, quantity, saleId, userId, 
   }
 }
 
+// GET /api/sales/delivery-count  — pending delivery orders badge
+router.get('/delivery-count', requireAuth, async (req, res) => {
+  try {
+    const r = await pool.query("SELECT COUNT(*) FROM sales WHERE channel='delivery' AND status='pending'");
+    res.json({ count: parseInt(r.rows[0].count) });
+  } catch {
+    res.json({ count: 0 });
+  }
+});
+
 // GET /api/sales
 router.get('/', requireAuth, async (req, res) => {
   try {
