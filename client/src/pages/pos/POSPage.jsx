@@ -48,6 +48,7 @@ export default function POSPage() {
   const [showCartMobile, setShowCartMobile] = useState(false)
   const [closingShift, setClosingShift] = useState(null)
 
+  const [settings, setSettings] = useState({})
   const [pendingProduct, setPendingProduct] = useState(null)
   const [pendingCartItem, setPendingCartItem] = useState(null)
   const [showPizzaOption, setShowPizzaOption] = useState(false)
@@ -59,6 +60,7 @@ export default function POSPage() {
     api.get('/products?active=true').then(r => setProducts(r.data)).catch(() => {})
     api.get('/categories').then(r => setCategories(r.data)).catch(() => {})
     api.get('/promotions?active_only=true').then(r => setPromotions(r.data)).catch(() => {})
+    api.get('/settings').then(r => setSettings(r.data)).catch(() => {})
   }, [])
 
   // Active order helpers
@@ -182,6 +184,7 @@ export default function POSPage() {
         half2_product_id: item.half2_product_id || null,
         notes: item.notes || null,
         extras: item.extras || [],
+        is_slice: item.is_slice || false,
       }))
 
       await api.post('/sales', {
@@ -414,7 +417,9 @@ export default function POSPage() {
         <p className="text-sm text-gray-500 mb-4">¿Cómo la agregas?</p>
         {(() => {
           const trozoSize = pendingProduct?.sizes?.find(s => s.name.toLowerCase().includes('trozo'))
+          const slicePct = parseFloat(settings.pizza_slice_pct || 25) / 100
           const price = pendingProduct ? parseFloat(pendingProduct.price) : 0
+          const slicePrice = trozoSize ? parseFloat(trozoSize.price) : Math.round(price * slicePct)
           const btnClass = 'flex items-center gap-4 p-4 rounded-xl border-2 border-gray-200 hover:border-brand-red hover:bg-red-50 active:scale-95 transition-all text-left w-full'
 
           return (
@@ -454,34 +459,31 @@ export default function POSPage() {
                 </div>
               </button>
 
-              {trozoSize && (
-                <button
-                  onClick={() => {
-                    const slicePrice = parseFloat(trozoSize.price)
-                    setPendingCartItem({
-                      product_id: pendingProduct.id,
-                      name: `Trozo · ${pendingProduct.name}`,
-                      unit_price: slicePrice,
-                      base_price: slicePrice,
-                      size_id: trozoSize.id,
-                      quantity: 1,
-                      discount: 0,
-                      is_half_half: false,
-                      is_slice: true,
-                      category_name: pendingProduct.category_name,
-                    })
-                    setShowPizzaOption(false)
-                    setShowExtras(true)
-                  }}
-                  className={btnClass}
-                >
-                  <span className="text-3xl flex-shrink-0">🍕</span>
-                  <div>
-                    <div className="font-semibold text-sm text-gray-800">Trozo de pizza</div>
-                    <div className="text-xs text-gray-400">{formatCLP(trozoSize.price)} · Porción individual</div>
-                  </div>
-                </button>
-              )}
+              <button
+                onClick={() => {
+                  setPendingCartItem({
+                    product_id: pendingProduct.id,
+                    name: `Trozo · ${pendingProduct.name}`,
+                    unit_price: slicePrice,
+                    base_price: slicePrice,
+                    size_id: trozoSize ? trozoSize.id : null,
+                    quantity: 1,
+                    discount: 0,
+                    is_half_half: false,
+                    is_slice: true,
+                    category_name: pendingProduct.category_name,
+                  })
+                  setShowPizzaOption(false)
+                  setShowExtras(true)
+                }}
+                className={btnClass}
+              >
+                <span className="text-3xl flex-shrink-0">🍕</span>
+                <div>
+                  <div className="font-semibold text-sm text-gray-800">Trozo de pizza</div>
+                  <div className="text-xs text-gray-400">{formatCLP(slicePrice)} · Porción individual</div>
+                </div>
+              </button>
             </div>
           )
         })()}

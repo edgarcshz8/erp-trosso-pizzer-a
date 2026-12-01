@@ -3,12 +3,12 @@ const router = express.Router();
 const pool = require('../db');
 const { requireAuth, requireAdmin } = require('../middleware/auth');
 
-async function deductStock(client, productId, sizeId, quantity, saleId, userId, isHalfHalf = false) {
+async function deductStock(client, productId, sizeId, quantity, saleId, userId, isHalfHalf = false, isTrozo = false) {
   const prodResult = await client.query('SELECT * FROM products WHERE id = $1', [productId]);
   if (!prodResult.rows[0]) return;
   const product = prodResult.rows[0];
 
-  // Resolve portion multiplier: global pizza_slice_pct setting for trozo sizes, then isHalfHalf
+  // Resolve portion multiplier: global pizza_slice_pct for trozo (by size name or isTrozo flag), then isHalfHalf
   let multiplier = isHalfHalf ? 0.5 : 1;
   if (sizeId) {
     const sizeRes = await client.query('SELECT name FROM product_sizes WHERE id = $1', [sizeId]);
@@ -18,6 +18,10 @@ async function deductStock(client, productId, sizeId, quantity, saleId, userId, 
       const pct = settingRes.rows[0]?.value;
       if (pct != null) multiplier = parseFloat(pct) / 100;
     }
+  } else if (isTrozo) {
+    const settingRes = await client.query("SELECT value FROM settings WHERE key = 'pizza_slice_pct'");
+    const pct = settingRes.rows[0]?.value;
+    if (pct != null) multiplier = parseFloat(pct) / 100;
   }
 
   if (product.type === 'elaborado') {
@@ -217,7 +221,7 @@ router.post('/', requireAuth, async (req, res) => {
           await deductStock(client, item.half2_product_id, item.size_id, item.quantity, sale.id, req.user.id, true);
         }
       } else {
-        await deductStock(client, item.product_id, item.size_id, item.quantity, sale.id, req.user.id, false);
+        await deductStock(client, item.product_id, item.size_id, item.quantity, sale.id, req.user.id, false, item.is_slice || false);
       }
     }
 
