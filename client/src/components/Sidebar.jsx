@@ -49,7 +49,7 @@ export default function Sidebar({ onClose }) {
           <img src="/logo.jpg" alt="Trosso Colosso" className="w-10 h-10 rounded-lg object-cover" />
           <div>
             <div className="font-bold text-gray-900 text-sm">Trosso Colosso</div>
-            <div className="text-xs text-gray-400">Sistema POS</div>
+            <div className="text-xs text-gray-400">ERP</div>
           </div>
         </div>
       </div>
