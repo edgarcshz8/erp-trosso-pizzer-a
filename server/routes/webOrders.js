@@ -217,7 +217,7 @@ router.patch('/:id/accept', requireAuth, async (req, res) => {
 
     await pool.query(
       `UPDATE web_orders
-       SET status='accepted', sale_id=$1, processed_at=NOW(), processed_by=$2
+       SET status='accepted', prep_status='preparing', sale_id=$1, processed_at=NOW(), processed_by=$2
        WHERE id=$3`,
       [saleId, req.user.id, id]
     );
@@ -226,6 +226,25 @@ router.patch('/:id/accept', requireAuth, async (req, res) => {
   } catch (err) {
     console.error('PATCH /web-orders/:id/accept', err);
     res.status(500).json({ code: 'INTERNAL_ERROR', message: 'Error al aceptar el pedido.' });
+  }
+});
+
+// PATCH /api/web-orders/:id/prep-status  — update kitchen preparation status
+router.patch('/:id/prep-status', requireAuth, async (req, res) => {
+  const { id } = req.params;
+  const { prep_status } = req.body;
+  if (!['preparing', 'done'].includes(prep_status)) {
+    return res.status(400).json({ code: 'VALIDATION_ERROR', message: 'prep_status debe ser "preparing" o "done".' });
+  }
+  try {
+    const r = await pool.query(
+      `UPDATE web_orders SET prep_status=$1 WHERE id=$2 AND status='accepted' RETURNING id`,
+      [prep_status, id]
+    );
+    if (!r.rows[0]) return res.status(404).json({ code: 'NOT_FOUND', message: 'Pedido no encontrado o no aceptado.' });
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ code: 'INTERNAL_ERROR', message: 'Error al actualizar estado.' });
   }
 });
 

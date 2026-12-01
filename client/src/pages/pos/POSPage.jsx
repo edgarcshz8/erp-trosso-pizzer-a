@@ -17,6 +17,160 @@ import CloseShiftModal from '../../components/CloseShiftModal'
 
 const MAX_ORDERS = 5
 
+function WebOrderCard({ order, onAccept, onReject }) {
+  const items = Array.isArray(order.items) ? order.items : JSON.parse(order.items || '[]')
+  return (
+    <div className="border-2 border-amber-200 bg-amber-50 rounded-xl p-3 space-y-2">
+      <div className="flex justify-between items-start gap-2">
+        <div>
+          <div className="font-semibold text-sm text-gray-900">{order.customer_name}</div>
+          {order.customer_address && <div className="text-xs text-gray-500">{order.customer_address}</div>}
+          <div className="text-xs text-gray-400 mt-0.5">
+            {order.fulfillment_type === 'pickup' ? 'Retiro local' : 'Delivery'}
+            {order.payment_method ? ` · ${order.payment_method}` : ''}
+          </div>
+        </div>
+        <div className="font-bold text-brand-red text-base shrink-0">
+          ${parseFloat(order.total).toLocaleString('es-CL')}
+        </div>
+      </div>
+      <div className="space-y-0.5">
+        {items.map((item, i) => (
+          <div key={i} className="text-xs text-gray-700">
+            <span className="font-medium">{item.quantity}× {item.product_name}</span>
+            {item.size_name && <span className="text-gray-400"> ({item.size_name})</span>}
+            {Array.isArray(item.extras) && item.extras.length > 0 && (
+              <span className="text-gray-400"> + {item.extras.join(', ')}</span>
+            )}
+          </div>
+        ))}
+      </div>
+      {order.notes && <div className="text-xs italic text-blue-600">{order.notes}</div>}
+      <div className="flex gap-2 pt-1">
+        <button
+          onClick={() => onReject(order.id)}
+          className="flex-1 py-1.5 text-xs font-semibold rounded-lg border border-gray-200 hover:border-red-300 hover:text-red-600 hover:bg-red-50 transition-colors"
+        >
+          Rechazar
+        </button>
+        <button
+          onClick={() => onAccept(order.id)}
+          className="flex-1 py-1.5 text-xs font-semibold rounded-lg bg-brand-red text-white hover:opacity-90 transition-opacity"
+        >
+          Aceptar
+        </button>
+      </div>
+    </div>
+  )
+}
+
+function WebActiveOrderCard({ order, onMarkDone }) {
+  const items = Array.isArray(order.items) ? order.items : JSON.parse(order.items || '[]')
+  const isDone = order.prep_status === 'done'
+  return (
+    <div className={`border-2 rounded-xl p-3 space-y-2 ${isDone ? 'border-emerald-200 bg-emerald-50' : 'border-blue-200 bg-blue-50'}`}>
+      <div className="flex justify-between items-start gap-2">
+        <div>
+          <div className="font-semibold text-sm text-gray-900">{order.customer_name}</div>
+          {order.customer_address && <div className="text-xs text-gray-500">{order.customer_address}</div>}
+          <div className="text-xs text-gray-400 mt-0.5">
+            {order.fulfillment_type === 'pickup' ? 'Retiro local' : 'Delivery'}
+          </div>
+        </div>
+        <div className="text-right shrink-0">
+          <div className="font-bold text-brand-red text-base">${parseFloat(order.total).toLocaleString('es-CL')}</div>
+          {isDone && <div className="text-xs text-emerald-600 font-semibold mt-0.5">✓ Terminada</div>}
+        </div>
+      </div>
+      <div className="space-y-0.5">
+        {items.map((item, i) => (
+          <div key={i} className="text-xs text-gray-700">
+            <span className="font-medium">{item.quantity}× {item.product_name}</span>
+            {item.size_name && <span className="text-gray-400"> ({item.size_name})</span>}
+          </div>
+        ))}
+      </div>
+      {order.notes && <div className="text-xs italic text-blue-600">{order.notes}</div>}
+      {!isDone && (
+        <button
+          onClick={() => onMarkDone(order.id)}
+          className="w-full py-1.5 text-xs font-semibold rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 transition-colors"
+        >
+          ✓ Marcar como terminada
+        </button>
+      )}
+    </div>
+  )
+}
+
+function WebOrdersPanel({ pendingOrders, activeOrders, onAccept, onReject, onMarkDone, onClose, loading }) {
+  return (
+    <div className="flex flex-col h-full bg-white">
+      <div className="p-4 border-b border-gray-100 flex-shrink-0">
+        <div className="flex bg-gray-100 rounded-xl p-1">
+          <button onClick={onClose} className="flex-1 py-2.5 text-sm font-semibold rounded-lg text-gray-500 hover:text-gray-700 transition-colors">Al paso</button>
+          <button onClick={onClose} className="flex-1 py-2.5 text-sm font-semibold rounded-lg text-gray-500 hover:text-gray-700 transition-colors">Delivery</button>
+          <button className="flex-1 py-2.5 text-sm font-semibold rounded-lg bg-white text-brand-red shadow-sm">Web</button>
+        </div>
+      </div>
+
+      <div className="flex-1 overflow-y-auto p-3 space-y-4">
+        {loading && (
+          <div className="flex justify-center items-center py-10">
+            <div className="w-5 h-5 border-2 border-brand-red border-t-transparent rounded-full animate-spin" />
+          </div>
+        )}
+
+        {!loading && pendingOrders.length === 0 && activeOrders.length === 0 && (
+          <div className="flex flex-col items-center justify-center h-full py-16 text-gray-400">
+            <GlobeAltIcon className="w-10 h-10 mb-3 opacity-30" />
+            <p className="text-sm">Sin pedidos web</p>
+          </div>
+        )}
+
+        {pendingOrders.length > 0 && (
+          <div>
+            <p className="text-xs font-bold text-amber-600 uppercase tracking-wide mb-2">
+              Nuevos pedidos ({pendingOrders.length})
+            </p>
+            <div className="space-y-3">
+              {pendingOrders.map(o => (
+                <WebOrderCard key={o.id} order={o} onAccept={onAccept} onReject={onReject} />
+              ))}
+            </div>
+          </div>
+        )}
+
+        {activeOrders.filter(o => o.prep_status !== 'done').length > 0 && (
+          <div>
+            <p className="text-xs font-bold text-blue-600 uppercase tracking-wide mb-2">
+              Preparando ({activeOrders.filter(o => o.prep_status !== 'done').length})
+            </p>
+            <div className="space-y-3">
+              {activeOrders.filter(o => o.prep_status !== 'done').map(o => (
+                <WebActiveOrderCard key={o.id} order={o} onMarkDone={onMarkDone} />
+              ))}
+            </div>
+          </div>
+        )}
+
+        {activeOrders.filter(o => o.prep_status === 'done').length > 0 && (
+          <div>
+            <p className="text-xs font-bold text-emerald-600 uppercase tracking-wide mb-2">
+              Terminadas
+            </p>
+            <div className="space-y-2">
+              {activeOrders.filter(o => o.prep_status === 'done').map(o => (
+                <WebActiveOrderCard key={o.id} order={o} onMarkDone={onMarkDone} />
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
 const newOrder = () => ({
   cart: [],
   channel: 'paso',
@@ -50,8 +204,10 @@ export default function POSPage() {
 
   const [settings, setSettings] = useState({})
   const [webOrdersCount, setWebOrdersCount] = useState(0)
-  const [webOrders, setWebOrders] = useState([])
-  const [showWebOrders, setShowWebOrders] = useState(false)
+  const [showWebPanel, setShowWebPanel] = useState(false)
+  const [webPendingOrders, setWebPendingOrders] = useState([])
+  const [webActiveOrders, setWebActiveOrders] = useState([])
+  const [loadingWebPanel, setLoadingWebPanel] = useState(false)
   const [prevCounts, setPrevCounts] = useState([])
   const [showCountReview, setShowCountReview] = useState(false)
   const [countObservations, setCountObservations] = useState({})
@@ -80,23 +236,29 @@ export default function POSPage() {
     return () => clearInterval(interval)
   }, [fetchWebOrdersCount])
 
-  const loadWebOrders = async () => {
+  const loadWebPanel = async () => {
+    setLoadingWebPanel(true)
     try {
-      const r = await api.get('/web-orders?status=pending')
-      setWebOrders(r.data)
+      const [pendingR, activeR] = await Promise.all([
+        api.get('/web-orders?status=pending'),
+        api.get('/web-orders?status=accepted'),
+      ])
+      setWebPendingOrders(pendingR.data)
+      setWebActiveOrders(activeR.data)
     } catch {}
+    setLoadingWebPanel(false)
   }
 
-  const handleOpenWebOrders = () => {
-    loadWebOrders()
-    setShowWebOrders(true)
+  const handleOpenWebPanel = () => {
+    setShowWebPanel(true)
+    loadWebPanel()
   }
 
   const handleAcceptWebOrder = async (id) => {
     try {
       await api.patch(`/web-orders/${id}/accept`)
-      toast.success('Pedido aceptado — venta creada')
-      loadWebOrders()
+      toast.success('Pedido aceptado')
+      loadWebPanel()
       fetchWebOrdersCount()
     } catch (err) {
       toast.error(err.response?.data?.message || 'Error al aceptar pedido')
@@ -108,10 +270,19 @@ export default function POSPage() {
     try {
       await api.patch(`/web-orders/${id}/reject`)
       toast.success('Pedido rechazado')
-      loadWebOrders()
+      loadWebPanel()
       fetchWebOrdersCount()
     } catch (err) {
       toast.error(err.response?.data?.message || 'Error al rechazar pedido')
+    }
+  }
+
+  const handleMarkOrderDone = async (id) => {
+    try {
+      await api.patch(`/web-orders/${id}/prep-status`, { prep_status: 'done' })
+      setWebActiveOrders(prev => prev.map(o => o.id === id ? { ...o, prep_status: 'done' } : o))
+    } catch {
+      toast.error('Error al actualizar estado')
     }
   }
 
@@ -368,6 +539,7 @@ export default function POSPage() {
     promotions,
     appliedPromo,
     onApplyPromo: (v) => updateActiveOrder({ appliedPromo: v }),
+    onShowWebPanel: handleOpenWebPanel,
   }
 
   return (
@@ -406,7 +578,7 @@ export default function POSPage() {
         </button>
 
         <button
-          onClick={handleOpenWebOrders}
+          onClick={handleOpenWebPanel}
           className="relative p-3 hover:bg-gray-100 rounded-xl transition-colors"
           title="Pedidos desde la web"
         >
@@ -457,9 +629,20 @@ export default function POSPage() {
 
         {/* Cart panel + order tabs — tablet y desktop */}
         <div className="hidden md:flex flex-col w-80 lg:w-96 flex-shrink-0 bg-white border-l border-gray-200">
-          {orderTabs}
+          {!showWebPanel && orderTabs}
           <div className="flex-1 overflow-hidden">
-            <CartPanel {...cartPanelProps} />
+            {showWebPanel
+              ? <WebOrdersPanel
+                  pendingOrders={webPendingOrders}
+                  activeOrders={webActiveOrders}
+                  onAccept={handleAcceptWebOrder}
+                  onReject={handleRejectWebOrder}
+                  onMarkDone={handleMarkOrderDone}
+                  onClose={() => setShowWebPanel(false)}
+                  loading={loadingWebPanel}
+                />
+              : <CartPanel {...cartPanelProps} />
+            }
           </div>
         </div>
       </div>
@@ -475,12 +658,23 @@ export default function POSPage() {
                 <XMarkIcon className="w-5 h-5 text-gray-400" />
               </button>
             </div>
-            {orderTabs}
+            {!showWebPanel && orderTabs}
             <div className="flex-1 overflow-hidden">
-              <CartPanel
-                {...cartPanelProps}
-                onPay={() => { setShowCartMobile(false); handlePay() }}
-              />
+              {showWebPanel
+                ? <WebOrdersPanel
+                    pendingOrders={webPendingOrders}
+                    activeOrders={webActiveOrders}
+                    onAccept={handleAcceptWebOrder}
+                    onReject={handleRejectWebOrder}
+                    onMarkDone={handleMarkOrderDone}
+                    onClose={() => setShowWebPanel(false)}
+                    loading={loadingWebPanel}
+                  />
+                : <CartPanel
+                    {...cartPanelProps}
+                    onPay={() => { setShowCartMobile(false); handlePay() }}
+                  />
+              }
             </div>
           </div>
         </div>
@@ -689,58 +883,6 @@ export default function POSPage() {
           />
         </div>
         <p className="text-sm text-gray-400">El turno se abrirá con el monto indicado como fondo inicial.</p>
-      </Modal>
-
-      {/* Web orders panel */}
-      <Modal open={showWebOrders} onClose={() => setShowWebOrders(false)} title="Pedidos desde la web" size="xl">
-        {webOrders.length === 0 ? (
-          <p className="text-center text-gray-400 py-8">No hay pedidos pendientes desde la web</p>
-        ) : (
-          <div className="space-y-4">
-            {webOrders.map(order => {
-              const items = Array.isArray(order.items) ? order.items : JSON.parse(order.items || '[]')
-              return (
-                <div key={order.id} className="border border-gray-200 rounded-xl p-4 space-y-3">
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <div className="font-semibold text-gray-900">{order.customer_name}</div>
-                      {order.customer_address && <div className="text-sm text-gray-500">{order.customer_address}</div>}
-                    </div>
-                    <div className="text-right shrink-0">
-                      <div className="font-bold text-brand-red text-lg">${parseFloat(order.total).toLocaleString('es-CL')}</div>
-                      <div className="text-xs text-gray-400 capitalize">{order.payment_method || '—'}</div>
-                    </div>
-                  </div>
-                  <div className="space-y-1">
-                    {items.map((item, i) => (
-                      <div key={i} className="text-sm text-gray-700 flex gap-2">
-                        <span className="text-gray-400 shrink-0">{item.quantity}×</span>
-                        <span>
-                          <span className="font-medium">{item.product_name}</span>
-                          {item.size_name ? ` (${item.size_name})` : ''}
-                          {Array.isArray(item.extras) && item.extras.length > 0 && (
-                            <span className="text-gray-400"> — {item.extras.join(', ')}</span>
-                          )}
-                        </span>
-                        <span className="ml-auto text-gray-500 shrink-0">${parseFloat(item.unit_price).toLocaleString('es-CL')}</span>
-                      </div>
-                    ))}
-                  </div>
-                  {parseFloat(order.delivery_cost) > 0 && (
-                    <div className="text-xs text-gray-400 border-t border-gray-100 pt-2">
-                      Envío: ${parseFloat(order.delivery_cost).toLocaleString('es-CL')} · Subtotal: ${parseFloat(order.subtotal).toLocaleString('es-CL')}
-                    </div>
-                  )}
-                  {order.notes && <div className="text-xs text-blue-600 italic">{order.notes}</div>}
-                  <div className="flex gap-2 pt-1">
-                    <button onClick={() => handleRejectWebOrder(order.id)} className="btn-ghost text-sm flex-1">Rechazar</button>
-                    <button onClick={() => handleAcceptWebOrder(order.id)} className="btn-primary text-sm flex-1">Aceptar</button>
-                  </div>
-                </div>
-              )
-            })}
-          </div>
-        )}
       </Modal>
 
       {closingShift && (

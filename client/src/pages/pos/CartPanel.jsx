@@ -7,6 +7,7 @@ export default function CartPanel({
   onQtyChange, onRemove, onPay, onClearCart,
   customerName, onCustomerNameChange, customerAddress, onCustomerAddressChange,
   promotions = [], appliedPromo, onApplyPromo,
+  onShowWebPanel,
 }) {
   const subtotal = items.reduce((s, item) => s + item.unit_price * item.quantity, 0)
   const discount = items.reduce((s, item) => s + (item.discount || 0), 0)
@@ -27,6 +28,12 @@ export default function CartPanel({
               {ch === 'paso' ? 'Al paso' : 'Delivery'}
             </button>
           ))}
+          <button
+            onClick={onShowWebPanel}
+            className="flex-1 py-2.5 text-sm font-semibold rounded-lg transition-all text-gray-500 hover:text-gray-700"
+          >
+            Web
+          </button>
         </div>
 
         {/* Delivery fields */}
