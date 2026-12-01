@@ -48,16 +48,10 @@ function WebOrderCard({ order, onAccept, onReject }) {
       {order.notes && <div className="text-xs italic text-blue-600">{order.notes}</div>}
       <div className="flex gap-2 pt-1">
         <button
-          onClick={() => onReject(order.id)}
-          className="flex-1 py-1.5 text-xs font-semibold rounded-lg border border-gray-200 hover:border-red-300 hover:text-red-600 hover:bg-red-50 transition-colors"
-        >
-          Rechazar
-        </button>
-        <button
           onClick={() => onAccept(order.id)}
-          className="flex-1 py-1.5 text-xs font-semibold rounded-lg bg-brand-red text-white hover:opacity-90 transition-opacity"
+          className="w-full py-1.5 text-xs font-semibold rounded-lg bg-brand-red text-white hover:opacity-90 transition-opacity"
         >
-          Aceptar
+          Aceptar pedido
         </button>
       </div>
     </div>

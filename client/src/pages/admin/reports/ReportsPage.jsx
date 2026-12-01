@@ -279,10 +279,7 @@ function WebOrderDetailModal({ order, onClose, onAccept, onReject }) {
         <>
           <button onClick={onClose} className="btn-ghost">Cerrar</button>
           {isPending && (
-            <>
-              <button onClick={() => onReject(order.id)} className="btn-danger">Rechazar</button>
-              <button onClick={() => onAccept(order.id)} className="btn-primary">Aceptar pedido</button>
-            </>
+            <button onClick={() => onAccept(order.id)} className="btn-primary">Aceptar pedido</button>
           )}
         </>
       }
