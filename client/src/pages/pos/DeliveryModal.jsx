@@ -32,7 +32,7 @@ export default function DeliveryModal({ open, onClose, onOrderPaid }) {
   const handlePay = async (order) => {
     setLoading(true)
     try {
-      await api.patch(`/sales/${order.id}/pay`, { payment_method: payMethod })
+      await api.patch(`/sales/${order.id}/pay`, { payment_method: order.from_web ? order.payment_method : payMethod })
       toast.success('Pedido marcado como pagado')
       setPayingOrder(null)
       fetchOrders()
@@ -75,7 +75,15 @@ export default function DeliveryModal({ open, onClose, onOrderPaid }) {
                 </div>
               )}
 
-              {payingOrder?.id === order.id ? (
+              {order.from_web ? (
+                <button
+                  onClick={() => handlePay(order)}
+                  disabled={loading}
+                  className="w-full py-2 bg-brand-red text-white rounded-xl text-sm font-semibold hover:opacity-90 transition-opacity"
+                >
+                  🛵 Entregado al repartidor
+                </button>
+              ) : payingOrder?.id === order.id ? (
                 <div>
                   <div className="flex gap-2 mb-3 flex-wrap">
                     {METHODS.map(m => (

@@ -72,6 +72,7 @@ router.get('/', requireAuth, async (req, res) => {
 
     let query = `
       SELECT sa.*, u.name as cashier_name,
+        EXISTS(SELECT 1 FROM web_orders wo WHERE wo.sale_id = sa.id) as from_web,
         json_agg(DISTINCT jsonb_build_object(
           'id', si.id, 'product_id', si.product_id, 'quantity', si.quantity,
           'unit_price', si.unit_price, 'discount', si.discount, 'notes', si.notes,
