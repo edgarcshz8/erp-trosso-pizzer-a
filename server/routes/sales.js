@@ -4,13 +4,19 @@ const pool = require('../db');
 const { requireAuth, requireAdmin } = require('../middleware/auth');
 
 async function deductStock(client, productId, sizeId, quantity, saleId, userId, isHalfHalf = false) {
-  // Get product type
   const prodResult = await client.query('SELECT * FROM products WHERE id = $1', [productId]);
   if (!prodResult.rows[0]) return;
   const product = prodResult.rows[0];
 
+  // Resolve portion multiplier: portion_pct on the size takes priority, then isHalfHalf
+  let multiplier = isHalfHalf ? 0.5 : 1;
+  if (sizeId) {
+    const sizeRes = await client.query('SELECT portion_pct FROM product_sizes WHERE id = $1', [sizeId]);
+    const pct = sizeRes.rows[0]?.portion_pct;
+    if (pct != null) multiplier = parseFloat(pct) / 100;
+  }
+
   if (product.type === 'elaborado') {
-    // Get recipe
     let recipeQuery = 'SELECT r.*, s.stock FROM recipes r JOIN supplies s ON r.supply_id = s.id WHERE r.product_id = $1';
     const recipeParams = [productId];
     if (sizeId) {
@@ -23,7 +29,7 @@ async function deductStock(client, productId, sizeId, quantity, saleId, userId, 
     const recipes = await client.query(recipeQuery, recipeParams);
 
     for (const recipe of recipes.rows) {
-      const deductQty = isHalfHalf ? parseFloat(recipe.quantity) * 0.5 * quantity : parseFloat(recipe.quantity) * quantity;
+      const deductQty = parseFloat(recipe.quantity) * multiplier * quantity;
       await client.query(
         'UPDATE supplies SET stock = GREATEST(0, stock - $1) WHERE id = $2',
         [deductQty, recipe.supply_id]
@@ -36,7 +42,7 @@ async function deductStock(client, productId, sizeId, quantity, saleId, userId, 
   } else if (product.type === 'reventa') {
     await client.query(
       'UPDATE products SET stock = GREATEST(0, stock - $1) WHERE id = $2',
-      [quantity, productId]
+      [quantity * multiplier, productId]
     );
   }
 }

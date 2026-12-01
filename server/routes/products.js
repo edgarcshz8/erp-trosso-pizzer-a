@@ -13,7 +13,7 @@ router.get('/', requireAuth, async (req, res) => {
     const { category_id, active, is_pizza } = req.query;
     let query = `
       SELECT p.*, c.name as category_name,
-        json_agg(DISTINCT jsonb_build_object('id', ps.id, 'name', ps.name, 'price', ps.price, 'wholesale_price', ps.wholesale_price))
+        json_agg(DISTINCT jsonb_build_object('id', ps.id, 'name', ps.name, 'price', ps.price, 'wholesale_price', ps.wholesale_price, 'portion_pct', ps.portion_pct))
           FILTER (WHERE ps.id IS NOT NULL) as sizes,
         CASE
           WHEN p.type = 'reventa' THEN (p.stock > 0)
@@ -52,7 +52,7 @@ router.get('/:id', requireAuth, async (req, res) => {
   try {
     const result = await pool.query(`
       SELECT p.*, c.name as category_name,
-        json_agg(DISTINCT jsonb_build_object('id', ps.id, 'name', ps.name, 'price', ps.price, 'wholesale_price', ps.wholesale_price))
+        json_agg(DISTINCT jsonb_build_object('id', ps.id, 'name', ps.name, 'price', ps.price, 'wholesale_price', ps.wholesale_price, 'portion_pct', ps.portion_pct))
           FILTER (WHERE ps.id IS NOT NULL) as sizes
       FROM products p
       LEFT JOIN categories c ON p.category_id = c.id
@@ -89,8 +89,8 @@ router.post('/', requireAdmin, upload.single('image'), async (req, res) => {
     const sizes = req.body.sizes ? JSON.parse(req.body.sizes) : [];
     for (const size of sizes) {
       await pool.query(
-        'INSERT INTO product_sizes (product_id, name, price, wholesale_price) VALUES ($1, $2, $3, $4)',
-        [result.rows[0].id, size.name, size.price, size.wholesale_price || null]
+        'INSERT INTO product_sizes (product_id, name, price, wholesale_price, portion_pct) VALUES ($1, $2, $3, $4, $5)',
+        [result.rows[0].id, size.name, size.price, size.wholesale_price || null, size.portion_pct || null]
       );
     }
 
@@ -143,8 +143,8 @@ router.put('/:id', requireAdmin, upload.single('image'), async (req, res) => {
       await pool.query('DELETE FROM product_sizes WHERE product_id = $1', [id]);
       for (const size of sizes) {
         await pool.query(
-          'INSERT INTO product_sizes (product_id, name, price, wholesale_price) VALUES ($1, $2, $3, $4)',
-          [id, size.name, size.price, size.wholesale_price || null]
+          'INSERT INTO product_sizes (product_id, name, price, wholesale_price, portion_pct) VALUES ($1, $2, $3, $4, $5)',
+          [id, size.name, size.price, size.wholesale_price || null, size.portion_pct || null]
         );
       }
     }

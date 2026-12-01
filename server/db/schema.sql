@@ -40,7 +40,8 @@ CREATE TABLE IF NOT EXISTS product_sizes (
   product_id INT REFERENCES products(id) ON DELETE CASCADE,
   name VARCHAR(50) NOT NULL,
   price NUMERIC(10,2) NOT NULL,
-  wholesale_price NUMERIC(10,2)
+  wholesale_price NUMERIC(10,2),
+  portion_pct NUMERIC(5,2) DEFAULT NULL
 );
 
 -- Extra ingredients (for pizzas)

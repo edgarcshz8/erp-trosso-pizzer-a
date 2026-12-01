@@ -25,7 +25,7 @@ function ProductForm({ product, categories, onSave, onClose }) {
   const [sizes, setSizes] = useState(product?.sizes || [])
   const [loading, setLoading] = useState(false)
 
-  const addSize = () => setSizes(prev => [...prev, { name: '', price: '' }])
+  const addSize = () => setSizes(prev => [...prev, { name: '', price: '', portion_pct: '' }])
   const removeSize = (i) => setSizes(prev => prev.filter((_, idx) => idx !== i))
   const updateSize = (i, field, val) => setSizes(prev => {
     const next = [...prev]
@@ -147,8 +147,12 @@ function ProductForm({ product, categories, onSave, onClose }) {
         </div>
         {sizes.map((size, i) => (
           <div key={i} className="flex gap-2 mb-2 items-center">
-            <input placeholder="Ej: Mediana" className="input flex-1" value={size.name} onChange={e => updateSize(i, 'name', e.target.value)} />
-            <input placeholder="Precio" type="number" className="input w-28" value={size.price} onChange={e => updateSize(i, 'price', e.target.value)} />
+            <input placeholder="Ej: Trozo" className="input flex-1" value={size.name} onChange={e => updateSize(i, 'name', e.target.value)} />
+            <input placeholder="Precio" type="number" className="input w-24" value={size.price} onChange={e => updateSize(i, 'price', e.target.value)} />
+            <div className="relative w-28">
+              <input placeholder="% del total" type="number" min="1" max="100" className="input w-full pr-6" value={size.portion_pct ?? ''} onChange={e => updateSize(i, 'portion_pct', e.target.value)} />
+              <span className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 text-xs pointer-events-none">%</span>
+            </div>
             <button onClick={() => removeSize(i)} className="text-red-400 hover:text-red-600 p-1">
               <TrashIcon className="w-4 h-4" />
             </button>
