@@ -60,8 +60,9 @@ function WebOrderCard({ order, onAccept, onReject }) {
 
 function WebActiveOrderCard({ order, onMarkDone }) {
   const items = Array.isArray(order.items) ? order.items : JSON.parse(order.items || '[]')
+  const isDone = order.prep_status === 'done'
   return (
-    <div className="border-2 border-blue-200 bg-blue-50 rounded-xl p-3 space-y-2">
+    <div className={`border-2 rounded-xl p-3 space-y-2 ${isDone ? 'border-emerald-200 bg-emerald-50' : 'border-blue-200 bg-blue-50'}`}>
       <div className="flex justify-between items-start gap-2">
         <div>
           <div className="font-semibold text-sm text-gray-900">{order.customer_name}</div>
@@ -70,8 +71,9 @@ function WebActiveOrderCard({ order, onMarkDone }) {
             {order.fulfillment_type === 'pickup' ? 'Retiro local' : 'Delivery'}
           </div>
         </div>
-        <div className="font-bold text-brand-red text-base shrink-0">
-          ${parseFloat(order.total).toLocaleString('es-CL')}
+        <div className="text-right shrink-0">
+          <div className="font-bold text-brand-red text-base">${parseFloat(order.total).toLocaleString('es-CL')}</div>
+          {isDone && <div className="text-xs text-emerald-600 font-semibold mt-0.5">✓ Terminada</div>}
         </div>
       </div>
       <div className="space-y-0.5">
@@ -83,12 +85,14 @@ function WebActiveOrderCard({ order, onMarkDone }) {
         ))}
       </div>
       {order.notes && <div className="text-xs italic text-blue-600">{order.notes}</div>}
-      <button
-        onClick={() => onMarkDone(order.id)}
-        className="w-full py-1.5 text-xs font-semibold rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 transition-colors"
-      >
-        ✓ Marcar como terminada
-      </button>
+      {!isDone && (
+        <button
+          onClick={() => onMarkDone(order.id)}
+          className="w-full py-1.5 text-xs font-semibold rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 transition-colors"
+        >
+          ✓ Marcar como terminada
+        </button>
+      )}
     </div>
   )
 }
@@ -131,13 +135,26 @@ function WebOrdersPanel({ pendingOrders, activeOrders, onAccept, onReject, onMar
           </div>
         )}
 
-        {activeOrders.length > 0 && (
+        {activeOrders.filter(o => o.prep_status !== 'done').length > 0 && (
           <div>
             <p className="text-xs font-bold text-blue-600 uppercase tracking-wide mb-2">
-              Preparando ({activeOrders.length})
+              Preparando ({activeOrders.filter(o => o.prep_status !== 'done').length})
             </p>
             <div className="space-y-3">
-              {activeOrders.map(o => (
+              {activeOrders.filter(o => o.prep_status !== 'done').map(o => (
+                <WebActiveOrderCard key={o.id} order={o} onMarkDone={onMarkDone} />
+              ))}
+            </div>
+          </div>
+        )}
+
+        {activeOrders.filter(o => o.prep_status === 'done').length > 0 && (
+          <div>
+            <p className="text-xs font-bold text-emerald-600 uppercase tracking-wide mb-2">
+              Terminadas
+            </p>
+            <div className="space-y-2">
+              {activeOrders.filter(o => o.prep_status === 'done').map(o => (
                 <WebActiveOrderCard key={o.id} order={o} onMarkDone={onMarkDone} />
               ))}
             </div>
@@ -224,9 +241,12 @@ export default function POSPage() {
   const loadWebPanel = async () => {
     setLoadingWebPanel(true)
     try {
+      const shiftFilter = currentShift?.opened_at
+        ? `&date_from=${encodeURIComponent(currentShift.opened_at)}`
+        : ''
       const [pendingR, activeR] = await Promise.all([
-        api.get('/web-orders?status=pending'),
-        api.get('/web-orders?status=accepted&prep_status=preparing'),
+        api.get(`/web-orders?status=pending${shiftFilter}`),
+        api.get(`/web-orders?status=accepted${shiftFilter}`),
       ])
       setWebPendingOrders(pendingR.data)
       setWebActiveOrders(activeR.data)
