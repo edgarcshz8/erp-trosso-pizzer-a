@@ -49,6 +49,9 @@ export default function POSPage() {
   const [closingShift, setClosingShift] = useState(null)
 
   const [settings, setSettings] = useState({})
+  const [prevCounts, setPrevCounts] = useState([])
+  const [showCountReview, setShowCountReview] = useState(false)
+  const [countObservations, setCountObservations] = useState({})
   const [pendingProduct, setPendingProduct] = useState(null)
   const [pendingCartItem, setPendingCartItem] = useState(null)
   const [showPizzaOption, setShowPizzaOption] = useState(false)
@@ -206,14 +209,37 @@ export default function POSPage() {
     }
   }
 
-  const handleOpenShift = async () => {
+  const handlePreOpen = async () => {
+    try {
+      const r = await api.get('/shifts/last-counts')
+      if (r.data.length > 0) {
+        setPrevCounts(r.data)
+        setCountObservations({})
+        setShowCountReview(true)
+        return
+      }
+    } catch {}
+    setShowOpenShift(true)
+  }
+
+  const handleOpenShift = async (observations = {}) => {
     setOpenShiftLoading(true)
     try {
-      await api.post('/shifts/open', { opening_amount: parseFloat(openingAmount) || 0 })
+      const count_observations = Object.entries(observations)
+        .filter(([, obs]) => obs.trim() !== '')
+        .map(([id, observation]) => ({ id: parseInt(id), observation }))
+
+      await api.post('/shifts/open', {
+        opening_amount: parseFloat(openingAmount) || 0,
+        count_observations,
+      })
       await refreshShift()
       toast.success('Turno abierto correctamente')
       setShowOpenShift(false)
+      setShowCountReview(false)
       setOpeningAmount('')
+      setPrevCounts([])
+      setCountObservations({})
     } catch (err) {
       toast.error(err.response?.data?.error || 'Error al abrir turno')
     } finally {
@@ -315,7 +341,7 @@ export default function POSPage() {
           </button>
         ) : (
           <button
-            onClick={() => setShowOpenShift(true)}
+            onClick={handlePreOpen}
             className="text-sm bg-amber-100 text-amber-700 px-3 py-2 rounded-xl font-medium hover:bg-amber-200"
           >
             Abrir turno
@@ -511,6 +537,57 @@ export default function POSPage() {
         onClose={() => setShowDelivery(false)}
       />
 
+      {/* Count review modal — shown before opening shift if previous counts exist */}
+      <Modal
+        open={showCountReview}
+        onClose={() => setShowCountReview(false)}
+        title="Revisar conteo del turno anterior"
+        size="lg"
+        footer={
+          <>
+            <button onClick={() => setShowCountReview(false)} className="btn-ghost">Cancelar</button>
+            <button
+              onClick={() => { setShowCountReview(false); setShowOpenShift(true) }}
+              className="btn-primary"
+            >
+              Continuar →
+            </button>
+          </>
+        }
+      >
+        <p className="text-sm text-gray-500 mb-4">
+          Verifica el conteo registrado al cierre del turno anterior. Agrega una observación si algo no cuadra.
+        </p>
+        <div className="max-h-80 overflow-y-auto">
+          <table className="w-full text-sm">
+            <thead className="bg-gray-50 border-b border-gray-200 sticky top-0">
+              <tr>
+                <th className="px-3 py-2 text-left text-xs font-semibold text-gray-500 uppercase">Producto</th>
+                <th className="px-3 py-2 text-center text-xs font-semibold text-gray-500 uppercase">Cant. registrada</th>
+                <th className="px-3 py-2 text-left text-xs font-semibold text-gray-500 uppercase">Observación</th>
+              </tr>
+            </thead>
+            <tbody>
+              {prevCounts.map(c => (
+                <tr key={c.id} className="border-b border-gray-100">
+                  <td className="px-3 py-2 font-medium text-gray-800">{c.product_name}</td>
+                  <td className="px-3 py-2 text-center text-gray-700">{parseFloat(c.counted_qty)}</td>
+                  <td className="px-3 py-2">
+                    <input
+                      type="text"
+                      className="input py-1 text-sm"
+                      placeholder="Sin novedad..."
+                      value={countObservations[c.id] || ''}
+                      onChange={e => setCountObservations(prev => ({ ...prev, [c.id]: e.target.value }))}
+                    />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Modal>
+
       <Modal
         open={showOpenShift}
         onClose={() => setShowOpenShift(false)}
@@ -519,7 +596,7 @@ export default function POSPage() {
         footer={
           <>
             <button onClick={() => setShowOpenShift(false)} className="btn-ghost">Cancelar</button>
-            <button onClick={handleOpenShift} disabled={openShiftLoading} className="btn-primary">
+            <button onClick={() => handleOpenShift(countObservations)} disabled={openShiftLoading} className="btn-primary">
               {openShiftLoading ? 'Abriendo...' : 'Abrir turno'}
             </button>
           </>

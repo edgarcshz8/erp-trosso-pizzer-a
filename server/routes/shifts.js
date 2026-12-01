@@ -45,6 +45,25 @@ router.get('/current', requireAuth, async (req, res) => {
   }
 });
 
+// GET /api/shifts/last-counts — product counts from most recent closed shift
+// MUST be registered before /:id to avoid Express matching 'last-counts' as an id
+router.get('/last-counts', requireAuth, async (req, res) => {
+  try {
+    const result = await pool.query(`
+      SELECT spc.*, s.closed_at
+      FROM shift_product_counts spc
+      JOIN shifts s ON spc.shift_id = s.id
+      WHERE s.status = 'closed'
+      ORDER BY s.closed_at DESC, spc.product_name ASC
+      LIMIT 200
+    `);
+    res.json(result.rows);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Error de servidor' });
+  }
+});
+
 // GET /api/shifts/:id
 router.get('/:id', requireAuth, async (req, res) => {
   try {
@@ -66,6 +85,11 @@ router.get('/:id', requireAuth, async (req, res) => {
 
     const movResult = await pool.query(
       'SELECT * FROM shift_movements WHERE shift_id = $1 ORDER BY created_at ASC',
+      [req.params.id]
+    );
+
+    const countsResult = await pool.query(
+      'SELECT * FROM shift_product_counts WHERE shift_id = $1 ORDER BY product_name ASC',
       [req.params.id]
     );
 
@@ -97,6 +121,7 @@ router.get('/:id', requireAuth, async (req, res) => {
       sales: salesResult.rows,
       movements: movResult.rows,
       items_summary: itemsResult.rows,
+      product_counts: countsResult.rows,
       totals: {
         by_method: totalsByCash,
         total_sales: Object.values(totalsByCash).reduce((s, v) => s + v, 0),
@@ -113,45 +138,89 @@ router.get('/:id', requireAuth, async (req, res) => {
 
 // POST /api/shifts/open
 router.post('/open', requireAuth, async (req, res) => {
+  const client = await pool.connect();
   try {
+    await client.query('BEGIN');
+
     // Check no open shift exists
-    const existing = await pool.query("SELECT id FROM shifts WHERE status = 'open' LIMIT 1");
+    const existing = await client.query("SELECT id FROM shifts WHERE status = 'open' LIMIT 1");
     if (existing.rows[0]) {
+      await client.query('ROLLBACK');
       return res.status(400).json({ error: 'Ya existe un turno abierto', shift_id: existing.rows[0].id });
     }
 
-    const { opening_amount } = req.body;
-    const result = await pool.query(
+    const { opening_amount, count_observations } = req.body;
+
+    // Save observations on previous shift's product counts
+    if (Array.isArray(count_observations) && count_observations.length > 0) {
+      for (const item of count_observations) {
+        if (item.id && item.observation != null) {
+          await client.query(
+            'UPDATE shift_product_counts SET observation = $1 WHERE id = $2',
+            [item.observation, item.id]
+          );
+        }
+      }
+    }
+
+    const result = await client.query(
       'INSERT INTO shifts (user_id, opening_amount, status) VALUES ($1, $2, $3) RETURNING *',
       [req.user.id, opening_amount || 0, 'open']
     );
+
+    await client.query('COMMIT');
     res.status(201).json(result.rows[0]);
   } catch (err) {
+    await client.query('ROLLBACK');
     console.error(err);
     res.status(500).json({ error: 'Error de servidor' });
+  } finally {
+    client.release();
   }
 });
 
 // POST /api/shifts/:id/close
 router.post('/:id/close', requireAuth, async (req, res) => {
+  const client = await pool.connect();
   try {
+    await client.query('BEGIN');
+
     const { id } = req.params;
-    const { counted_cash, counted_transfer, counted_card, counted_junaeb, notes } = req.body;
+    const { counted_cash, counted_transfer, counted_card, counted_junaeb, notes, product_counts } = req.body;
 
-    const shift = await pool.query("SELECT * FROM shifts WHERE id = $1 AND status = 'open'", [id]);
-    if (!shift.rows[0]) return res.status(404).json({ error: 'Turno no encontrado o ya cerrado' });
+    const shift = await client.query("SELECT * FROM shifts WHERE id = $1 AND status = 'open'", [id]);
+    if (!shift.rows[0]) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ error: 'Turno no encontrado o ya cerrado' });
+    }
 
-    const result = await pool.query(`
+    const result = await client.query(`
       UPDATE shifts SET
         status = 'closed', closed_at = NOW(),
         counted_cash = $1, counted_transfer = $2, counted_card = $3, counted_junaeb = $4, notes = $5
       WHERE id = $6 RETURNING *
     `, [counted_cash || 0, counted_transfer || 0, counted_card || 0, counted_junaeb || 0, notes || null, id]);
 
+    // Save product counts
+    if (Array.isArray(product_counts) && product_counts.length > 0) {
+      for (const item of product_counts) {
+        if (item.counted_qty > 0) {
+          await client.query(
+            'INSERT INTO shift_product_counts (shift_id, product_id, product_name, counted_qty) VALUES ($1, $2, $3, $4)',
+            [id, item.product_id, item.product_name, item.counted_qty]
+          );
+        }
+      }
+    }
+
+    await client.query('COMMIT');
     res.json(result.rows[0]);
   } catch (err) {
+    await client.query('ROLLBACK');
     console.error(err);
     res.status(500).json({ error: 'Error de servidor' });
+  } finally {
+    client.release();
   }
 });
 
