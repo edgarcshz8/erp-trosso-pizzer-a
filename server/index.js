@@ -35,6 +35,8 @@ app.use('/api/expenses', require('./routes/expenses'));
 app.use('/api/reports', require('./routes/reports'));
 app.use('/api/settings', require('./routes/settings'));
 app.use('/api/extras', require('./routes/extras'));
+// Web orders: open CORS so the external website can POST orders
+app.use('/api/web-orders', cors({ origin: true, credentials: false }), require('./routes/webOrders'));
 
 // Health check
 app.get('/api/health', (req, res) => res.json({ status: 'ok', time: new Date() }));

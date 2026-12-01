@@ -12,7 +12,7 @@ import DeliveryModal from './DeliveryModal'
 import Modal from '../../components/Modal'
 import toast from 'react-hot-toast'
 import { formatCLP } from '../../lib/format'
-import { TruckIcon, Bars3Icon, XMarkIcon, ArrowRightOnRectangleIcon } from '@heroicons/react/24/outline'
+import { TruckIcon, Bars3Icon, XMarkIcon, ArrowRightOnRectangleIcon, GlobeAltIcon } from '@heroicons/react/24/outline'
 import CloseShiftModal from '../../components/CloseShiftModal'
 
 const MAX_ORDERS = 5
@@ -49,6 +49,9 @@ export default function POSPage() {
   const [closingShift, setClosingShift] = useState(null)
 
   const [settings, setSettings] = useState({})
+  const [webOrdersCount, setWebOrdersCount] = useState(0)
+  const [webOrders, setWebOrders] = useState([])
+  const [showWebOrders, setShowWebOrders] = useState(false)
   const [prevCounts, setPrevCounts] = useState([])
   const [showCountReview, setShowCountReview] = useState(false)
   const [countObservations, setCountObservations] = useState({})
@@ -65,6 +68,52 @@ export default function POSPage() {
     api.get('/promotions?active_only=true').then(r => setPromotions(r.data)).catch(() => {})
     api.get('/settings').then(r => setSettings(r.data)).catch(() => {})
   }, [])
+
+  // Poll for pending web orders every 30 seconds
+  const fetchWebOrdersCount = useCallback(() => {
+    api.get('/web-orders/pending-count').then(r => setWebOrdersCount(r.data.count)).catch(() => {})
+  }, [])
+
+  useEffect(() => {
+    fetchWebOrdersCount()
+    const interval = setInterval(fetchWebOrdersCount, 30000)
+    return () => clearInterval(interval)
+  }, [fetchWebOrdersCount])
+
+  const loadWebOrders = async () => {
+    try {
+      const r = await api.get('/web-orders?status=pending')
+      setWebOrders(r.data)
+    } catch {}
+  }
+
+  const handleOpenWebOrders = () => {
+    loadWebOrders()
+    setShowWebOrders(true)
+  }
+
+  const handleAcceptWebOrder = async (id) => {
+    try {
+      await api.patch(`/web-orders/${id}/accept`)
+      toast.success('Pedido aceptado — venta creada')
+      loadWebOrders()
+      fetchWebOrdersCount()
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Error al aceptar pedido')
+    }
+  }
+
+  const handleRejectWebOrder = async (id) => {
+    if (!confirm('¿Rechazar este pedido?')) return
+    try {
+      await api.patch(`/web-orders/${id}/reject`)
+      toast.success('Pedido rechazado')
+      loadWebOrders()
+      fetchWebOrdersCount()
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Error al rechazar pedido')
+    }
+  }
 
   // Active order helpers
   const activeOrder = orders[activeOrderIdx]
@@ -357,6 +406,19 @@ export default function POSPage() {
         </button>
 
         <button
+          onClick={handleOpenWebOrders}
+          className="relative p-3 hover:bg-gray-100 rounded-xl transition-colors"
+          title="Pedidos desde la web"
+        >
+          <GlobeAltIcon className="w-5 h-5 text-gray-500" />
+          {webOrdersCount > 0 && (
+            <span className="absolute -top-0.5 -right-0.5 w-5 h-5 bg-brand-red text-white rounded-full text-xs flex items-center justify-center font-bold">
+              {webOrdersCount > 9 ? '9+' : webOrdersCount}
+            </span>
+          )}
+        </button>
+
+        <button
           onClick={() => { logout(); navigate('/login') }}
           className="p-3 hover:bg-red-50 hover:text-red-600 text-gray-500 rounded-xl transition-colors"
           title="Cerrar sesión"
@@ -627,6 +689,58 @@ export default function POSPage() {
           />
         </div>
         <p className="text-sm text-gray-400">El turno se abrirá con el monto indicado como fondo inicial.</p>
+      </Modal>
+
+      {/* Web orders panel */}
+      <Modal open={showWebOrders} onClose={() => setShowWebOrders(false)} title="Pedidos desde la web" size="xl">
+        {webOrders.length === 0 ? (
+          <p className="text-center text-gray-400 py-8">No hay pedidos pendientes desde la web</p>
+        ) : (
+          <div className="space-y-4">
+            {webOrders.map(order => {
+              const items = Array.isArray(order.items) ? order.items : JSON.parse(order.items || '[]')
+              return (
+                <div key={order.id} className="border border-gray-200 rounded-xl p-4 space-y-3">
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <div className="font-semibold text-gray-900">{order.customer_name}</div>
+                      {order.customer_address && <div className="text-sm text-gray-500">{order.customer_address}</div>}
+                    </div>
+                    <div className="text-right shrink-0">
+                      <div className="font-bold text-brand-red text-lg">${parseFloat(order.total).toLocaleString('es-CL')}</div>
+                      <div className="text-xs text-gray-400 capitalize">{order.payment_method || '—'}</div>
+                    </div>
+                  </div>
+                  <div className="space-y-1">
+                    {items.map((item, i) => (
+                      <div key={i} className="text-sm text-gray-700 flex gap-2">
+                        <span className="text-gray-400 shrink-0">{item.quantity}×</span>
+                        <span>
+                          <span className="font-medium">{item.product_name}</span>
+                          {item.size_name ? ` (${item.size_name})` : ''}
+                          {Array.isArray(item.extras) && item.extras.length > 0 && (
+                            <span className="text-gray-400"> — {item.extras.join(', ')}</span>
+                          )}
+                        </span>
+                        <span className="ml-auto text-gray-500 shrink-0">${parseFloat(item.unit_price).toLocaleString('es-CL')}</span>
+                      </div>
+                    ))}
+                  </div>
+                  {parseFloat(order.delivery_cost) > 0 && (
+                    <div className="text-xs text-gray-400 border-t border-gray-100 pt-2">
+                      Envío: ${parseFloat(order.delivery_cost).toLocaleString('es-CL')} · Subtotal: ${parseFloat(order.subtotal).toLocaleString('es-CL')}
+                    </div>
+                  )}
+                  {order.notes && <div className="text-xs text-blue-600 italic">{order.notes}</div>}
+                  <div className="flex gap-2 pt-1">
+                    <button onClick={() => handleRejectWebOrder(order.id)} className="btn-ghost text-sm flex-1">Rechazar</button>
+                    <button onClick={() => handleAcceptWebOrder(order.id)} className="btn-primary text-sm flex-1">Aceptar</button>
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        )}
       </Modal>
 
       {closingShift && (
