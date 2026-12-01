@@ -189,11 +189,12 @@ router.post('/', requireAuth, async (req, res) => {
     for (const item of processedItems) {
       const itemResult = await client.query(`
         INSERT INTO sale_items (sale_id, product_id, size_id, quantity, unit_price, discount,
-          is_half_half, half1_product_id, half2_product_id, notes)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING *
+          is_half_half, half1_product_id, half2_product_id, is_slice, notes)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING *
       `, [sale.id, item.product_id, item.size_id || null, item.quantity, item.unitPrice,
           item.itemDiscount || 0, item.is_half_half || false,
-          item.half1_product_id || null, item.half2_product_id || null, item.notes || null]);
+          item.half1_product_id || null, item.half2_product_id || null,
+          item.is_slice || false, item.notes || null]);
 
       // Insert extras and deduct supply stock
       if (item.extras && item.extras.length > 0) {
@@ -327,7 +328,19 @@ router.delete('/:id', requireAdmin, async (req, res) => {
           if (item.half1_product_id) await restoreProduct(item.half1_product_id, item.size_id, qty * 0.5);
           if (item.half2_product_id) await restoreProduct(item.half2_product_id, item.size_id, qty * 0.5);
         } else {
-          await restoreProduct(item.product_id, item.size_id, qty);
+          let multiplier = 1;
+          // Check if this was a trozo sale (by flag or by size name)
+          let isTrozo = item.is_slice;
+          if (!isTrozo && item.size_id) {
+            const sizeRes = await client.query('SELECT name FROM product_sizes WHERE id = $1', [item.size_id]);
+            isTrozo = (sizeRes.rows[0]?.name || '').toLowerCase().includes('trozo');
+          }
+          if (isTrozo) {
+            const settingRes = await client.query("SELECT value FROM settings WHERE key = 'pizza_slice_pct'");
+            const pct = settingRes.rows[0]?.value;
+            if (pct != null) multiplier = parseFloat(pct) / 100;
+          }
+          await restoreProduct(item.product_id, item.size_id, qty * multiplier);
         }
       }
 

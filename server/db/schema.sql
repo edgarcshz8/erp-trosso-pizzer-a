@@ -161,6 +161,7 @@ CREATE TABLE IF NOT EXISTS sale_items (
   is_half_half BOOLEAN DEFAULT false,
   half1_product_id INT REFERENCES products(id),
   half2_product_id INT REFERENCES products(id),
+  is_slice BOOLEAN DEFAULT false,
   notes VARCHAR(500)
 );
 
