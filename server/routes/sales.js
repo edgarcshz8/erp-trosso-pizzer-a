@@ -77,7 +77,7 @@ router.get('/', requireAuth, async (req, res) => {
           'unit_price', si.unit_price, 'discount', si.discount, 'notes', si.notes,
           'is_half_half', si.is_half_half, 'half1_product_id', si.half1_product_id,
           'half2_product_id', si.half2_product_id, 'size_id', si.size_id,
-          'product_name', p.name
+          'product_name', COALESCE(p.name, si.notes)
         )) FILTER (WHERE si.id IS NOT NULL) as items
       FROM sales sa
       LEFT JOIN users u ON sa.created_by = u.id
