@@ -238,6 +238,20 @@ export default function POSPage() {
     return () => clearInterval(interval)
   }, [fetchWebOrdersCount, fetchDeliveryCount])
 
+  // SSE: update globe badge instantly when a new web order arrives
+  useEffect(() => {
+    const token = localStorage.getItem('token')
+    if (!token) return
+    const es = new EventSource(`/api/web-orders/events?token=${encodeURIComponent(token)}`)
+    es.onmessage = (e) => {
+      try {
+        const data = JSON.parse(e.data)
+        if (data.type === 'new_order') fetchWebOrdersCount()
+      } catch {}
+    }
+    return () => es.close()
+  }, [fetchWebOrdersCount])
+
   const loadWebPanel = async () => {
     setLoadingWebPanel(true)
     try {

@@ -3,6 +3,36 @@ const router = express.Router();
 const pool = require('../db');
 const { randomUUID } = require('crypto');
 const { requireAuth, requireAdmin } = require('../middleware/auth');
+const jwt = require('jsonwebtoken');
+
+// ── SSE: push notifications to connected POS clients ─────────────────────────
+const sseClients = new Set();
+
+function broadcastNewOrder() {
+  for (const client of sseClients) {
+    client.write('data: {"type":"new_order"}\n\n');
+  }
+}
+
+// GET /api/web-orders/events — SSE stream (token via query param, no session cookie needed)
+router.get('/events', (req, res) => {
+  const token = req.query.token;
+  if (!token) return res.status(401).end();
+  try {
+    jwt.verify(token, process.env.JWT_SECRET || 'secret');
+  } catch {
+    return res.status(401).end();
+  }
+
+  res.setHeader('Content-Type', 'text/event-stream');
+  res.setHeader('Cache-Control', 'no-cache');
+  res.setHeader('Connection', 'keep-alive');
+  res.flushHeaders();
+  res.write('data: {"type":"connected"}\n\n');
+
+  sseClients.add(res);
+  req.on('close', () => sseClients.delete(res));
+});
 
 // ── API Key middleware ────────────────────────────────────────────────────────
 async function requireApiKey(req, res, next) {
@@ -107,6 +137,7 @@ router.post('/', requireApiKey, async (req, res) => {
         notes?.trim() || null,
       ]
     );
+    broadcastNewOrder();
     res.status(201).json({
       success: true,
       order_id: result.rows[0].id,
