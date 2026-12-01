@@ -10,6 +10,7 @@ export default function SettingsPage() {
     voucher_text: '',
     half_half_rule: 'expensive',
     pizza_slice_pct: '25',
+    pizza_slice_price: '',
     business_day_end: '04:00',
   })
   const [loading, setLoading] = useState(true)
@@ -63,20 +64,34 @@ export default function SettingsPage() {
               </select>
               <p className="text-xs text-gray-400 mt-1">Define cómo se calcula el precio de la pizza mitad y mitad.</p>
             </div>
-            <div>
-              <label className="label">Porcentaje de un trozo</label>
-              <div className="flex items-center gap-2">
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="label">% de stock que descuenta un trozo</label>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="number"
+                    min="1"
+                    max="100"
+                    className="input"
+                    value={settings.pizza_slice_pct || '25'}
+                    onChange={e => setSettings(s => ({ ...s, pizza_slice_pct: e.target.value }))}
+                  />
+                  <span className="text-sm text-gray-500 whitespace-nowrap">% del total</span>
+                </div>
+                <p className="text-xs text-gray-400 mt-1">Ej: 25 = descuenta ¼ de los ingredientes.</p>
+              </div>
+              <div>
+                <label className="label">Precio por defecto del trozo</label>
                 <input
                   type="number"
-                  min="1"
-                  max="100"
-                  className="input w-28"
-                  value={settings.pizza_slice_pct || '25'}
-                  onChange={e => setSettings(s => ({ ...s, pizza_slice_pct: e.target.value }))}
+                  min="0"
+                  className="input"
+                  value={settings.pizza_slice_price || ''}
+                  onChange={e => setSettings(s => ({ ...s, pizza_slice_price: e.target.value }))}
+                  placeholder="Ej: 2000"
                 />
-                <span className="text-sm text-gray-500">% del total de la pizza</span>
+                <p className="text-xs text-gray-400 mt-1">Se usa cuando el producto no tiene un tamaño "Trozo".</p>
               </div>
-              <p className="text-xs text-gray-400 mt-1">Cuánto stock descuenta un trozo respecto a una pizza entera (ej: 25 = ¼ de pizza).</p>
             </div>
           </div>
 

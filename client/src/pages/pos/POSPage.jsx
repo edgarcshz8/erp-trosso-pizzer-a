@@ -417,9 +417,10 @@ export default function POSPage() {
         <p className="text-sm text-gray-500 mb-4">¿Cómo la agregas?</p>
         {(() => {
           const trozoSize = pendingProduct?.sizes?.find(s => s.name.toLowerCase().includes('trozo'))
-          const slicePct = parseFloat(settings.pizza_slice_pct || 25) / 100
           const price = pendingProduct ? parseFloat(pendingProduct.price) : 0
-          const slicePrice = trozoSize ? parseFloat(trozoSize.price) : Math.round(price * slicePct)
+          const slicePrice = trozoSize
+            ? parseFloat(trozoSize.price)
+            : parseFloat(settings.pizza_slice_price || 0)
           const btnClass = 'flex items-center gap-4 p-4 rounded-xl border-2 border-gray-200 hover:border-brand-red hover:bg-red-50 active:scale-95 transition-all text-left w-full'
 
           return (
