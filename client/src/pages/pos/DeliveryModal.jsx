@@ -76,13 +76,21 @@ export default function DeliveryModal({ open, onClose, onOrderPaid }) {
               )}
 
               {order.from_web ? (
-                <button
-                  onClick={() => handlePay(order)}
-                  disabled={loading}
-                  className="w-full py-2 bg-brand-red text-white rounded-xl text-sm font-semibold hover:opacity-90 transition-opacity"
-                >
-                  🛵 Entregado al repartidor
-                </button>
+                payingOrder?.id === order.id ? (
+                  <div className="flex gap-2">
+                    <button onClick={() => setPayingOrder(null)} className="btn-ghost text-sm flex-1">Cancelar</button>
+                    <button onClick={() => handlePay(order)} disabled={loading} className="btn-primary text-sm flex-1">
+                      Confirmar entrega al repartidor
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    onClick={() => setPayingOrder(order)}
+                    className="w-full py-2 bg-brand-red text-white rounded-xl text-sm font-semibold hover:opacity-90 transition-opacity"
+                  >
+                    🛵 Entregado al repartidor
+                  </button>
+                )
               ) : payingOrder?.id === order.id ? (
                 <div>
                   <div className="flex gap-2 mb-3 flex-wrap">
