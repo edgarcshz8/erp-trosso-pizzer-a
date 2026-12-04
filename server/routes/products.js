@@ -27,7 +27,7 @@ router.get('/', requireAuth, async (req, res) => {
         END as in_stock
       FROM products p
       LEFT JOIN categories c ON p.category_id = c.id
-      LEFT JOIN product_sizes ps ON ps.product_id = p.id
+      LEFT JOIN product_sizes ps ON ps.product_id = p.id AND ps.active = true
       WHERE 1=1
     `;
     const params = [];
@@ -56,7 +56,7 @@ router.get('/:id', requireAuth, async (req, res) => {
           FILTER (WHERE ps.id IS NOT NULL) as sizes
       FROM products p
       LEFT JOIN categories c ON p.category_id = c.id
-      LEFT JOIN product_sizes ps ON ps.product_id = p.id
+      LEFT JOIN product_sizes ps ON ps.product_id = p.id AND ps.active = true
       WHERE p.id = $1
       GROUP BY p.id, c.id
     `, [req.params.id]);
@@ -103,12 +103,18 @@ router.post('/', requireAdmin, upload.single('image'), async (req, res) => {
 
 // PUT /api/products/:id
 router.put('/:id', requireAdmin, upload.single('image'), async (req, res) => {
+  const { id } = req.params;
+  const client = await pool.connect();
   try {
-    const { id } = req.params;
-    const { name, category_id, price, wholesale_price, type, indirect_cost, is_pizza, half_half_rule, active, description, stock } = req.body;
+    await client.query('BEGIN');
 
-    const existing = await pool.query('SELECT * FROM products WHERE id = $1', [id]);
-    if (!existing.rows[0]) return res.status(404).json({ error: 'Producto no encontrado' });
+    const existing = await client.query('SELECT * FROM products WHERE id = $1', [id]);
+    if (!existing.rows[0]) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ error: 'Producto no encontrado' });
+    }
+
+    const { name, category_id, price, wholesale_price, type, indirect_cost, is_pizza, half_half_rule, active, description, stock } = req.body;
 
     let image_url = existing.rows[0].image_url;
     if (req.file) {
@@ -116,7 +122,7 @@ router.put('/:id', requireAdmin, upload.single('image'), async (req, res) => {
       image_url = await uploadToR2(req.file.buffer, req.file.originalname, 'products');
     }
 
-    const result = await pool.query(`
+    const result = await client.query(`
       UPDATE products SET
         name = COALESCE($1, name),
         category_id = $2,
@@ -138,21 +144,70 @@ router.put('/:id', requireAdmin, upload.single('image'), async (req, res) => {
         stock !== undefined ? parseFloat(stock) : null]);
 
     // Update sizes if provided
-    if (req.body.sizes) {
-      const sizes = JSON.parse(req.body.sizes);
-      await pool.query('DELETE FROM product_sizes WHERE product_id = $1', [id]);
-      for (const size of sizes) {
-        await pool.query(
-          'INSERT INTO product_sizes (product_id, name, price, wholesale_price, portion_pct) VALUES ($1, $2, $3, $4, $5)',
-          [id, size.name, size.price, size.wholesale_price || null, size.portion_pct || null]
+    if (req.body.sizes !== undefined) {
+      const rawSizes = req.body.sizes;
+      const sizes = typeof rawSizes === 'string' ? JSON.parse(rawSizes) : rawSizes;
+
+      // IDs present in the request (existing sizes being kept/updated)
+      const incomingIds = sizes.filter(s => s.id).map(s => parseInt(s.id));
+
+      // All current sizes for this product (including inactive)
+      const currentSizes = await client.query(
+        'SELECT id FROM product_sizes WHERE product_id = $1',
+        [id]
+      );
+
+      // Handle sizes that were removed from the request
+      for (const row of currentSizes.rows) {
+        if (incomingIds.includes(row.id)) continue;
+
+        // Check if referenced by any sale_item
+        const refCheck = await client.query(
+          'SELECT 1 FROM sale_items WHERE size_id = $1 LIMIT 1',
+          [row.id]
         );
+        if (refCheck.rows.length > 0) {
+          // Referenced in sales: soft-delete to preserve history
+          await client.query(
+            'UPDATE product_sizes SET active = false WHERE id = $1',
+            [row.id]
+          );
+        } else {
+          // Not referenced: safe hard delete (recipes.size_id has ON DELETE CASCADE)
+          await client.query('DELETE FROM product_sizes WHERE id = $1', [row.id]);
+        }
+      }
+
+      // Upsert incoming sizes
+      for (const size of sizes) {
+        if (!size.name || size.price === '' || size.price === undefined || size.price === null) continue;
+        if (size.id) {
+          // UPDATE existing — validate ownership to prevent cross-product tampering
+          await client.query(
+            `UPDATE product_sizes
+             SET name = $1, price = $2, wholesale_price = $3, portion_pct = $4, active = true
+             WHERE id = $5 AND product_id = $6`,
+            [size.name, size.price, size.wholesale_price || null, size.portion_pct || null,
+             parseInt(size.id), parseInt(id)]
+          );
+        } else {
+          // INSERT new size
+          await client.query(
+            'INSERT INTO product_sizes (product_id, name, price, wholesale_price, portion_pct) VALUES ($1, $2, $3, $4, $5)',
+            [id, size.name, size.price, size.wholesale_price || null, size.portion_pct || null]
+          );
+        }
       }
     }
 
+    await client.query('COMMIT');
     res.json(result.rows[0]);
   } catch (err) {
+    await client.query('ROLLBACK');
     console.error(err);
     res.status(500).json({ error: 'Error de servidor' });
+  } finally {
+    client.release();
   }
 });
 
