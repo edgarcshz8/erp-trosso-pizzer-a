@@ -14,10 +14,10 @@ function ProductForm({ product, categories, onSave, onClose }) {
     name: product?.name || '',
     description: product?.description || '',
     category_id: product?.category_id || '',
-    price: product?.price || '',
+    price: product?.price != null ? Math.round(parseFloat(product.price)) : '',
     type: product?.type || 'elaborado',
-    indirect_cost: product?.indirect_cost || '0',
-    stock: product?.stock ?? '',
+    indirect_cost: product?.indirect_cost != null ? Math.round(parseFloat(product.indirect_cost)) : '0',
+    stock: product?.stock != null ? Math.round(parseFloat(product.stock)) : '',
     is_pizza: product?.is_pizza || false,
     active: product?.active !== false,
   })
