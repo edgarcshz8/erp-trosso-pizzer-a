@@ -303,14 +303,19 @@ function ShiftDetailModal({ shift, onClose }) {
             </div>
           )}
 
-          {/* Stock snapshots: opening vs closing */}
+          {/* Stock snapshots: opening, sold, closing */}
           {detail.stock_snapshots?.length > 0 && (() => {
             const map = {}
             for (const s of detail.stock_snapshots) {
               const key = `${s.item_type}_${s.item_id}`
-              if (!map[key]) map[key] = { item_name: s.item_name, unit: s.unit, opening: null, closing: null }
+              if (!map[key]) map[key] = { item_name: s.item_name, unit: s.unit, opening: null, closing: null, sold: null }
               if (s.snapshot_type === 'opening') map[key].opening = parseFloat(s.quantity)
               if (s.snapshot_type === 'closing') map[key].closing = parseFloat(s.quantity)
+            }
+            if (detail.sold_by_item) {
+              for (const [key, qty] of Object.entries(detail.sold_by_item)) {
+                if (map[key]) map[key].sold = qty
+              }
             }
             const allRows = Object.values(map).sort((a, b) => a.item_name.localeCompare(b.item_name, 'es'))
             const totalPages = Math.ceil(allRows.length / PC_PAGE_SIZE)
@@ -343,31 +348,24 @@ function ShiftDetailModal({ shift, onClose }) {
                       <tr>
                         <th className="px-4 py-2 text-left text-xs font-semibold text-gray-500 uppercase">Insumo / Producto</th>
                         <th className="px-4 py-2 text-right text-xs font-semibold text-gray-500 uppercase">Inicio turno</th>
+                        <th className="px-4 py-2 text-right text-xs font-semibold text-gray-500 uppercase">Vendido</th>
                         <th className="px-4 py-2 text-right text-xs font-semibold text-gray-500 uppercase">Cierre turno</th>
-                        <th className="px-4 py-2 text-right text-xs font-semibold text-gray-500 uppercase">Diferencia</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {rows.map((row, i) => {
-                        const diff = row.opening !== null && row.closing !== null ? row.closing - row.opening : null
-                        return (
-                          <tr key={i} className="border-t border-gray-100">
-                            <td className="px-4 py-2.5 font-medium text-gray-800">
-                              {row.item_name}
-                              {row.unit && <span className="text-xs text-gray-400 ml-1 font-normal">({row.unit})</span>}
-                            </td>
-                            <td className="px-4 py-2.5 text-right text-gray-600 tabular-nums">{fmtQty(row.opening)}</td>
-                            <td className="px-4 py-2.5 text-right text-gray-600 tabular-nums">{fmtQty(row.closing)}</td>
-                            <td className={`px-4 py-2.5 text-right font-semibold tabular-nums ${
-                              diff === null ? 'text-gray-400' :
-                              diff > 0 ? 'text-emerald-600' :
-                              diff < 0 ? 'text-orange-500' : 'text-gray-400'
-                            }`}>
-                              {diff === null ? '—' : diff === 0 ? '0' : `${diff > 0 ? '+' : ''}${fmtQty(diff)}`}
-                            </td>
-                          </tr>
-                        )
-                      })}
+                      {rows.map((row, i) => (
+                        <tr key={i} className="border-t border-gray-100">
+                          <td className="px-4 py-2.5 font-medium text-gray-800">
+                            {row.item_name}
+                            {row.unit && <span className="text-xs text-gray-400 ml-1 font-normal">({row.unit})</span>}
+                          </td>
+                          <td className="px-4 py-2.5 text-right text-gray-600 tabular-nums">{fmtQty(row.opening)}</td>
+                          <td className="px-4 py-2.5 text-right tabular-nums font-semibold text-orange-500">
+                            {row.sold !== null ? fmtQty(row.sold) : '—'}
+                          </td>
+                          <td className="px-4 py-2.5 text-right text-gray-600 tabular-nums">{fmtQty(row.closing)}</td>
+                        </tr>
+                      ))}
                     </tbody>
                   </table>
                 </div>

@@ -127,12 +127,45 @@ router.get('/:id', requireAuth, async (req, res) => {
 
     // Stock snapshots — graceful if migration 013 not applied yet
     let stockSnapshotsRows = [];
+    let soldByItem = {};
     try {
       const sr = await pool.query(
         'SELECT * FROM shift_stock_snapshots WHERE shift_id = $1 ORDER BY item_name ASC',
         [req.params.id]
       );
       stockSnapshotsRows = sr.rows;
+
+      if (stockSnapshotsRows.length > 0) {
+        // Reventa products sold: sum sale_items.quantity
+        const productIds = [...new Set(stockSnapshotsRows.filter(s => s.item_type === 'product').map(s => parseInt(s.item_id)))];
+        if (productIds.length > 0) {
+          const soldRes = await pool.query(`
+            SELECT si.product_id, SUM(si.quantity) AS qty_sold
+            FROM sale_items si
+            JOIN sales sa ON si.sale_id = sa.id
+            WHERE sa.shift_id = $1 AND sa.status = 'paid' AND si.product_id = ANY($2)
+            GROUP BY si.product_id
+          `, [req.params.id, productIds]);
+          for (const row of soldRes.rows) {
+            soldByItem[`product_${row.product_id}`] = parseFloat(row.qty_sold);
+          }
+        }
+
+        // Supplies consumed via sales: stock_movements type='venta' quantities are stored negative
+        const supplyIds = [...new Set(stockSnapshotsRows.filter(s => s.item_type === 'supply').map(s => parseInt(s.item_id)))];
+        if (supplyIds.length > 0) {
+          const consumedRes = await pool.query(`
+            SELECT sm.supply_id, SUM(ABS(sm.quantity)) AS qty_consumed
+            FROM stock_movements sm
+            JOIN sales sa ON sm.reference_id = sa.id
+            WHERE sa.shift_id = $1 AND sm.type = 'venta' AND sm.supply_id = ANY($2)
+            GROUP BY sm.supply_id
+          `, [req.params.id, supplyIds]);
+          for (const row of consumedRes.rows) {
+            soldByItem[`supply_${row.supply_id}`] = parseFloat(row.qty_consumed);
+          }
+        }
+      }
     } catch {}
 
     const sales = salesResult.rows;
@@ -163,6 +196,7 @@ router.get('/:id', requireAuth, async (req, res) => {
       items_summary: itemsResult.rows,
       product_counts: productCountsRows,
       stock_snapshots: stockSnapshotsRows,
+      sold_by_item: soldByItem,
       totals: {
         by_method: totalsByCash,
         total_sales: Object.values(totalsByCash).reduce((s, v) => s + v, 0),
