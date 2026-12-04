@@ -173,11 +173,8 @@ export default function ShiftsPage() {
   )
 }
 
-const PC_PAGE_SIZE = 10
-
 function ShiftDetailModal({ shift, onClose }) {
   const [detail, setDetail] = useState(null)
-  const [pcPage, setPcPage] = useState(1)
 
   const load = () => api.get(`/shifts/${shift.id}`).then(r => setDetail(r.data)).catch(() => {})
 
@@ -303,76 +300,6 @@ function ShiftDetailModal({ shift, onClose }) {
             </div>
           )}
 
-          {/* Stock snapshots: opening, sold, closing */}
-          {detail.stock_snapshots?.length > 0 && (() => {
-            const map = {}
-            for (const s of detail.stock_snapshots) {
-              const key = `${s.item_type}_${s.item_id}`
-              if (!map[key]) map[key] = { item_name: s.item_name, unit: s.unit, opening: null, closing: null, sold: null }
-              if (s.snapshot_type === 'opening') map[key].opening = parseFloat(s.quantity)
-              if (s.snapshot_type === 'closing') map[key].closing = parseFloat(s.quantity)
-            }
-            if (detail.sold_by_item) {
-              for (const [key, qty] of Object.entries(detail.sold_by_item)) {
-                if (map[key]) map[key].sold = qty
-              }
-            }
-            const allRows = Object.values(map).sort((a, b) => a.item_name.localeCompare(b.item_name, 'es'))
-            const totalPages = Math.ceil(allRows.length / PC_PAGE_SIZE)
-            const page = Math.min(pcPage, totalPages)
-            const rows = allRows.slice((page - 1) * PC_PAGE_SIZE, page * PC_PAGE_SIZE)
-            const fmtQty = (q) => {
-              if (q === null) return '—'
-              const n = parseFloat(q)
-              return n % 1 === 0 ? n.toString() : n.toLocaleString('es-CL', { maximumFractionDigits: 2 })
-            }
-            return (
-              <div>
-                <div className="flex items-center justify-between mb-2">
-                  <div className="font-semibold text-sm text-gray-700">
-                    Stock de insumos <span className="text-gray-400 font-normal">({allRows.length} ítems)</span>
-                  </div>
-                  {totalPages > 1 && (
-                    <div className="flex items-center gap-2 text-xs text-gray-500">
-                      <button onClick={() => setPcPage(p => Math.max(1, p - 1))} disabled={page === 1}
-                        className="px-2 py-1 rounded border border-gray-200 hover:bg-gray-50 disabled:opacity-40">‹</button>
-                      <span>{page} / {totalPages}</span>
-                      <button onClick={() => setPcPage(p => Math.min(totalPages, p + 1))} disabled={page === totalPages}
-                        className="px-2 py-1 rounded border border-gray-200 hover:bg-gray-50 disabled:opacity-40">›</button>
-                    </div>
-                  )}
-                </div>
-                <div className="rounded-xl overflow-hidden border border-gray-200">
-                  <table className="w-full text-sm">
-                    <thead className="bg-gray-50">
-                      <tr>
-                        <th className="px-4 py-2 text-left text-xs font-semibold text-gray-500 uppercase">Insumo / Producto</th>
-                        <th className="px-4 py-2 text-right text-xs font-semibold text-gray-500 uppercase">Inicio turno</th>
-                        <th className="px-4 py-2 text-right text-xs font-semibold text-gray-500 uppercase">Vendido</th>
-                        <th className="px-4 py-2 text-right text-xs font-semibold text-gray-500 uppercase">Cierre turno</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {rows.map((row, i) => (
-                        <tr key={i} className="border-t border-gray-100">
-                          <td className="px-4 py-2.5 font-medium text-gray-800">
-                            {row.item_name}
-                            {row.unit && <span className="text-xs text-gray-400 ml-1 font-normal">({row.unit})</span>}
-                          </td>
-                          <td className="px-4 py-2.5 text-right text-gray-600 tabular-nums">{fmtQty(row.opening)}</td>
-                          <td className="px-4 py-2.5 text-right tabular-nums font-semibold text-orange-500">
-                            {row.sold !== null ? fmtQty(row.sold) : '—'}
-                          </td>
-                          <td className="px-4 py-2.5 text-right text-gray-600 tabular-nums">{fmtQty(row.closing)}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            )
-          })()}
-
           {/* Cash movements */}
           {detail.movements.length > 0 && (
             <div>
@@ -394,29 +321,47 @@ function ShiftDetailModal({ shift, onClose }) {
           )}
 
           {/* Items summary */}
-          {detail.items_summary?.length > 0 && (
-            <div>
-              <div className="font-semibold text-sm text-gray-700 mb-2">Venta por producto</div>
-              <div className="rounded-xl overflow-hidden border border-gray-200">
-                <table className="w-full text-sm">
-                  <thead className="bg-gray-50"><tr>
-                    <th className="px-4 py-2 text-left text-xs font-semibold text-gray-500 uppercase">Producto</th>
-                    <th className="px-4 py-2 text-right text-xs font-semibold text-gray-500 uppercase">Cant.</th>
-                    <th className="px-4 py-2 text-right text-xs font-semibold text-gray-500 uppercase">Total</th>
-                  </tr></thead>
-                  <tbody>
-                    {detail.items_summary.map((item, i) => (
-                      <tr key={i} className="border-t border-gray-100">
-                        <td className="px-4 py-2.5 font-medium text-gray-800">{item.name}</td>
-                        <td className="px-4 py-2.5 text-right text-gray-600">{parseInt(item.qty_sold)}</td>
-                        <td className="px-4 py-2.5 text-right font-semibold text-brand-red">{formatCLP(item.revenue)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+          {detail.items_summary?.length > 0 && (() => {
+            const openingMap = {}
+            if (detail.stock_snapshots) {
+              for (const s of detail.stock_snapshots) {
+                openingMap[parseInt(s.item_id)] = parseFloat(s.quantity)
+              }
+            }
+            const hasAnyStock = Object.keys(openingMap).length > 0
+            return (
+              <div>
+                <div className="font-semibold text-sm text-gray-700 mb-2">Venta por producto</div>
+                <div className="rounded-xl overflow-hidden border border-gray-200">
+                  <table className="w-full text-sm">
+                    <thead className="bg-gray-50"><tr>
+                      <th className="px-4 py-2 text-left text-xs font-semibold text-gray-500 uppercase">Producto</th>
+                      {hasAnyStock && <th className="px-4 py-2 text-right text-xs font-semibold text-gray-500 uppercase">Stock inicio</th>}
+                      <th className="px-4 py-2 text-right text-xs font-semibold text-gray-500 uppercase">Vendido</th>
+                      <th className="px-4 py-2 text-right text-xs font-semibold text-gray-500 uppercase">Total</th>
+                    </tr></thead>
+                    <tbody>
+                      {detail.items_summary.map((item, i) => {
+                        const stock = openingMap[parseInt(item.product_id)]
+                        return (
+                          <tr key={i} className="border-t border-gray-100">
+                            <td className="px-4 py-2.5 font-medium text-gray-800">{item.name}</td>
+                            {hasAnyStock && (
+                              <td className="px-4 py-2.5 text-right text-gray-500 tabular-nums">
+                                {stock !== undefined ? (stock % 1 === 0 ? stock : stock.toLocaleString('es-CL', { maximumFractionDigits: 2 })) : '—'}
+                              </td>
+                            )}
+                            <td className="px-4 py-2.5 text-right text-gray-600 tabular-nums">{parseInt(item.qty_sold)}</td>
+                            <td className="px-4 py-2.5 text-right font-semibold text-brand-red">{formatCLP(item.revenue)}</td>
+                          </tr>
+                        )
+                      })}
+                    </tbody>
+                  </table>
+                </div>
               </div>
-            </div>
-          )}
+            )
+          })()}
 
           {/* Sales list */}
           <div>

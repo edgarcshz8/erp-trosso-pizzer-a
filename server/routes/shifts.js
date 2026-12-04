@@ -125,47 +125,14 @@ router.get('/:id', requireAuth, async (req, res) => {
       productCountsRows = cr.rows;
     } catch {}
 
-    // Stock snapshots — graceful if migration 013 not applied yet
+    // Stock snapshots (opening stock of reventa products) — graceful if migration 013 not applied yet
     let stockSnapshotsRows = [];
-    let soldByItem = {};
     try {
       const sr = await pool.query(
-        'SELECT * FROM shift_stock_snapshots WHERE shift_id = $1 ORDER BY item_name ASC',
+        "SELECT * FROM shift_stock_snapshots WHERE shift_id = $1 AND item_type = 'product' AND snapshot_type = 'opening' ORDER BY item_name ASC",
         [req.params.id]
       );
       stockSnapshotsRows = sr.rows;
-
-      if (stockSnapshotsRows.length > 0) {
-        // Reventa products sold: sum sale_items.quantity
-        const productIds = [...new Set(stockSnapshotsRows.filter(s => s.item_type === 'product').map(s => parseInt(s.item_id)))];
-        if (productIds.length > 0) {
-          const soldRes = await pool.query(`
-            SELECT si.product_id, SUM(si.quantity) AS qty_sold
-            FROM sale_items si
-            JOIN sales sa ON si.sale_id = sa.id
-            WHERE sa.shift_id = $1 AND sa.status = 'paid' AND si.product_id = ANY($2)
-            GROUP BY si.product_id
-          `, [req.params.id, productIds]);
-          for (const row of soldRes.rows) {
-            soldByItem[`product_${row.product_id}`] = parseFloat(row.qty_sold);
-          }
-        }
-
-        // Supplies consumed via sales: stock_movements type='venta' quantities are stored negative
-        const supplyIds = [...new Set(stockSnapshotsRows.filter(s => s.item_type === 'supply').map(s => parseInt(s.item_id)))];
-        if (supplyIds.length > 0) {
-          const consumedRes = await pool.query(`
-            SELECT sm.supply_id, SUM(ABS(sm.quantity)) AS qty_consumed
-            FROM stock_movements sm
-            JOIN sales sa ON sm.reference_id = sa.id
-            WHERE sa.shift_id = $1 AND sm.type = 'venta' AND sm.supply_id = ANY($2)
-            GROUP BY sm.supply_id
-          `, [req.params.id, supplyIds]);
-          for (const row of consumedRes.rows) {
-            soldByItem[`supply_${row.supply_id}`] = parseFloat(row.qty_consumed);
-          }
-        }
-      }
     } catch {}
 
     const sales = salesResult.rows;
@@ -179,7 +146,7 @@ router.get('/:id', requireAuth, async (req, res) => {
     const retiros = movResult.rows.filter(m => m.type === 'retiro').reduce((s, m) => s + parseFloat(m.amount), 0);
 
     const itemsResult = await pool.query(`
-      SELECT p.name, SUM(si.quantity) as qty_sold,
+      SELECT p.id as product_id, p.name, SUM(si.quantity) as qty_sold,
         SUM(si.unit_price * si.quantity - COALESCE(si.discount, 0)) as revenue
       FROM sale_items si
       JOIN products p ON si.product_id = p.id
@@ -196,7 +163,6 @@ router.get('/:id', requireAuth, async (req, res) => {
       items_summary: itemsResult.rows,
       product_counts: productCountsRows,
       stock_snapshots: stockSnapshotsRows,
-      sold_by_item: soldByItem,
       totals: {
         by_method: totalsByCash,
         total_sales: Object.values(totalsByCash).reduce((s, v) => s + v, 0),
@@ -248,19 +214,10 @@ router.post('/open', requireAuth, async (req, res) => {
       [req.user.id, parseFloat(opening_amount) || 0, 'open']
     );
 
-    // Take opening stock snapshot — graceful if migration 013 not applied yet
+    // Take opening stock snapshot for reventa products — graceful if migration 013 not applied yet
     try {
       const shiftId = result.rows[0].id;
-      const [supRes, prodRes] = await Promise.all([
-        pool.query("SELECT id, name, unit, stock FROM supplies WHERE active = true ORDER BY name"),
-        pool.query("SELECT id, name, stock FROM products WHERE active = true AND type = 'reventa' ORDER BY name"),
-      ]);
-      for (const s of supRes.rows) {
-        await pool.query(
-          'INSERT INTO shift_stock_snapshots (shift_id, item_type, item_id, item_name, unit, quantity, snapshot_type) VALUES ($1,$2,$3,$4,$5,$6,$7)',
-          [shiftId, 'supply', s.id, s.name, s.unit, parseFloat(s.stock) || 0, 'opening']
-        );
-      }
+      const prodRes = await pool.query("SELECT id, name, stock FROM products WHERE active = true AND type = 'reventa' ORDER BY name");
       for (const p of prodRes.rows) {
         await pool.query(
           'INSERT INTO shift_stock_snapshots (shift_id, item_type, item_id, item_name, unit, quantity, snapshot_type) VALUES ($1,$2,$3,$4,$5,$6,$7)',
@@ -322,28 +279,6 @@ router.post('/:id/close', requireAuth, async (req, res) => {
       notes || null,
       id,
     ]);
-
-    // Take closing stock snapshot — graceful if migration 013 not applied yet
-    try {
-      const [supRes, prodRes] = await Promise.all([
-        pool.query("SELECT id, name, unit, stock FROM supplies WHERE active = true ORDER BY name"),
-        pool.query("SELECT id, name, stock FROM products WHERE active = true AND type = 'reventa' ORDER BY name"),
-      ]);
-      for (const s of supRes.rows) {
-        await pool.query(
-          'INSERT INTO shift_stock_snapshots (shift_id, item_type, item_id, item_name, unit, quantity, snapshot_type) VALUES ($1,$2,$3,$4,$5,$6,$7)',
-          [id, 'supply', s.id, s.name, s.unit, parseFloat(s.stock) || 0, 'closing']
-        );
-      }
-      for (const p of prodRes.rows) {
-        await pool.query(
-          'INSERT INTO shift_stock_snapshots (shift_id, item_type, item_id, item_name, unit, quantity, snapshot_type) VALUES ($1,$2,$3,$4,$5,$6,$7)',
-          [id, 'product', p.id, p.name, 'unidad', parseFloat(p.stock) || 0, 'closing']
-        );
-      }
-    } catch (snapErr) {
-      if (snapErr.code !== '42P01') logErr('POST /shifts/:id/close — stock snapshot', snapErr);
-    }
 
     res.json(result.rows[0]);
   } catch (err) {
