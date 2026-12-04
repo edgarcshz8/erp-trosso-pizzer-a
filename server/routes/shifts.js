@@ -125,6 +125,16 @@ router.get('/:id', requireAuth, async (req, res) => {
       productCountsRows = cr.rows;
     } catch {}
 
+    // Stock snapshots — graceful if migration 013 not applied yet
+    let stockSnapshotsRows = [];
+    try {
+      const sr = await pool.query(
+        'SELECT * FROM shift_stock_snapshots WHERE shift_id = $1 ORDER BY item_name ASC',
+        [req.params.id]
+      );
+      stockSnapshotsRows = sr.rows;
+    } catch {}
+
     const sales = salesResult.rows;
     const totalsByCash = sales.filter(s => s.status === 'paid').reduce((acc, s) => {
       const method = s.payment_method || 'efectivo';
@@ -152,6 +162,7 @@ router.get('/:id', requireAuth, async (req, res) => {
       movements: movResult.rows,
       items_summary: itemsResult.rows,
       product_counts: productCountsRows,
+      stock_snapshots: stockSnapshotsRows,
       totals: {
         by_method: totalsByCash,
         total_sales: Object.values(totalsByCash).reduce((s, v) => s + v, 0),
@@ -202,6 +213,30 @@ router.post('/open', requireAuth, async (req, res) => {
       'INSERT INTO shifts (user_id, opening_amount, status) VALUES ($1, $2, $3) RETURNING *',
       [req.user.id, parseFloat(opening_amount) || 0, 'open']
     );
+
+    // Take opening stock snapshot — graceful if migration 013 not applied yet
+    try {
+      const shiftId = result.rows[0].id;
+      const [supRes, prodRes] = await Promise.all([
+        pool.query("SELECT id, name, unit, stock FROM supplies WHERE active = true ORDER BY name"),
+        pool.query("SELECT id, name, stock FROM products WHERE active = true AND type = 'reventa' ORDER BY name"),
+      ]);
+      for (const s of supRes.rows) {
+        await pool.query(
+          'INSERT INTO shift_stock_snapshots (shift_id, item_type, item_id, item_name, unit, quantity, snapshot_type) VALUES ($1,$2,$3,$4,$5,$6,$7)',
+          [shiftId, 'supply', s.id, s.name, s.unit, parseFloat(s.stock) || 0, 'opening']
+        );
+      }
+      for (const p of prodRes.rows) {
+        await pool.query(
+          'INSERT INTO shift_stock_snapshots (shift_id, item_type, item_id, item_name, unit, quantity, snapshot_type) VALUES ($1,$2,$3,$4,$5,$6,$7)',
+          [shiftId, 'product', p.id, p.name, 'unidad', parseFloat(p.stock) || 0, 'opening']
+        );
+      }
+    } catch (snapErr) {
+      if (snapErr.code !== '42P01') logErr('POST /shifts/open — stock snapshot', snapErr);
+    }
+
     res.status(201).json(result.rows[0]);
   } catch (err) {
     const id = logErr('POST /shifts/open', err);
@@ -254,24 +289,26 @@ router.post('/:id/close', requireAuth, async (req, res) => {
       id,
     ]);
 
-    // Save product counts — graceful if migration 009 not applied yet
-    if (Array.isArray(product_counts) && product_counts.length > 0) {
-      try {
-        for (const item of product_counts) {
-          const qty = parseFloat(item.counted_qty);
-          if (!isNaN(qty) && qty > 0 && item.product_name) {
-            await pool.query(
-              'INSERT INTO shift_product_counts (shift_id, product_id, product_name, counted_qty) VALUES ($1, $2, $3, $4)',
-              [id, item.product_id || null, String(item.product_name), qty]
-            );
-          }
-        }
-      } catch (countErr) {
-        if (countErr.code !== '42P01') {
-          logErr('POST /shifts/:id/close — product_counts insert', countErr, { shift_id: id });
-        }
-        // Don't fail the whole close for this — shift is already closed above
+    // Take closing stock snapshot — graceful if migration 013 not applied yet
+    try {
+      const [supRes, prodRes] = await Promise.all([
+        pool.query("SELECT id, name, unit, stock FROM supplies WHERE active = true ORDER BY name"),
+        pool.query("SELECT id, name, stock FROM products WHERE active = true AND type = 'reventa' ORDER BY name"),
+      ]);
+      for (const s of supRes.rows) {
+        await pool.query(
+          'INSERT INTO shift_stock_snapshots (shift_id, item_type, item_id, item_name, unit, quantity, snapshot_type) VALUES ($1,$2,$3,$4,$5,$6,$7)',
+          [id, 'supply', s.id, s.name, s.unit, parseFloat(s.stock) || 0, 'closing']
+        );
       }
+      for (const p of prodRes.rows) {
+        await pool.query(
+          'INSERT INTO shift_stock_snapshots (shift_id, item_type, item_id, item_name, unit, quantity, snapshot_type) VALUES ($1,$2,$3,$4,$5,$6,$7)',
+          [id, 'product', p.id, p.name, 'unidad', parseFloat(p.stock) || 0, 'closing']
+        );
+      }
+    } catch (snapErr) {
+      if (snapErr.code !== '42P01') logErr('POST /shifts/:id/close — stock snapshot', snapErr);
     }
 
     res.json(result.rows[0]);

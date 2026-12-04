@@ -8,8 +8,6 @@ import { ExclamationTriangleIcon, CheckCircleIcon } from '@heroicons/react/24/ou
 export default function CloseShiftModal({ shift, open, onClose, onSave }) {
   const [form, setForm] = useState({ counted_cash: '', counted_transfer: '', counted_card: '', counted_junaeb: '', notes: '' })
   const [detail, setDetail] = useState(null)
-  const [products, setProducts] = useState([])
-  const [productCounts, setProductCounts] = useState({})
   const [loading, setLoading] = useState(false)
   const [submitError, setSubmitError] = useState(null)
   const [fieldErrors, setFieldErrors] = useState({})
@@ -18,7 +16,6 @@ export default function CloseShiftModal({ shift, open, onClose, onSave }) {
   useEffect(() => {
     if (open && shift) {
       api.get(`/shifts/${shift.id}`).then(r => setDetail(r.data)).catch(() => {})
-      api.get('/products?active=true').then(r => setProducts(r.data)).catch(() => {})
     }
   }, [open, shift?.id])
 
@@ -39,13 +36,6 @@ export default function CloseShiftModal({ shift, open, onClose, onSave }) {
         if (!firstErrorKey) firstErrorKey = m.key
       }
     }
-    for (const p of products) {
-      const key = `product_${p.id}`
-      if ((productCounts[p.id] ?? '') === '') {
-        errors[key] = `Ingresa la cantidad de "${p.name}" (puede ser 0).`
-        if (!firstErrorKey) firstErrorKey = key
-      }
-    }
     if (firstErrorKey) {
       setFieldErrors(errors)
       inputRefs.current[firstErrorKey]?.focus()
@@ -56,15 +46,7 @@ export default function CloseShiftModal({ shift, open, onClose, onSave }) {
     setSubmitError(null)
     setFieldErrors({})
     try {
-      const product_counts = Object.entries(productCounts)
-        .filter(([, qty]) => qty !== '' && parseFloat(qty) >= 0)
-        .map(([product_id, qty]) => {
-          const p = products.find(p => p.id === parseInt(product_id))
-          return { product_id: parseInt(product_id), product_name: p?.name || '', counted_qty: parseFloat(qty) }
-        })
-        .filter(item => item.counted_qty > 0)
-
-      await api.post(`/shifts/${shift.id}/close`, { ...form, product_counts })
+      await api.post(`/shifts/${shift.id}/close`, { ...form })
       toast.success('Turno cerrado')
       onSave()
     } catch (err) {
@@ -107,14 +89,6 @@ export default function CloseShiftModal({ shift, open, onClose, onSave }) {
     { key: 'counted_card',     label: 'Tarjeta',       expected: totals.by_method?.tarjeta || 0 },
     { key: 'counted_junaeb',   label: 'Junaeb',        expected: totals.by_method?.junaeb || 0 },
   ]
-
-  // Group products by category
-  const productsByCategory = products.reduce((acc, p) => {
-    const cat = p.category_name || 'Sin categoría'
-    if (!acc[cat]) acc[cat] = []
-    acc[cat].push(p)
-    return acc
-  }, {})
 
   return (
     <Modal open={open} onClose={onClose} title="Cerrar turno — Arqueo de caja" size="lg"
@@ -191,49 +165,6 @@ export default function CloseShiftModal({ shift, open, onClose, onSave }) {
             })}
           </div>
         </div>
-
-        {/* Product inventory count */}
-        {products.length > 0 && (
-          <div className="border-t border-gray-100 pt-4">
-            <div className="font-semibold text-sm text-gray-700 mb-1">Conteo de inventario de productos</div>
-            <p className="text-xs text-gray-400 mb-3">Ingresa la cantidad física disponible de cada producto. Usa 0 si no hay stock.</p>
-            <div className="space-y-4 max-h-64 overflow-y-auto pr-1">
-              {Object.entries(productsByCategory).map(([cat, prods]) => (
-                <div key={cat}>
-                  <div className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">{cat}</div>
-                  <div className="space-y-2">
-                    {prods.map(p => {
-                      const prodKey = `product_${p.id}`
-                      const prodErr = fieldErrors[prodKey]
-                      return (
-                        <div key={p.id} className="flex items-start gap-3">
-                          <span className="text-sm text-gray-700 flex-1 truncate pt-2">{p.name}</span>
-                          <div className="shrink-0">
-                            <input
-                              ref={el => { inputRefs.current[prodKey] = el }}
-                              type="number"
-                              min="0"
-                              step="1"
-                              placeholder="0"
-                              className={`input w-24 text-center ${prodErr ? 'border-red-400 focus:ring-red-300' : ''}`}
-                              value={productCounts[p.id] ?? ''}
-                              onChange={e => { setProductCounts(prev => ({ ...prev, [p.id]: e.target.value })); setFieldErrors(fe => ({ ...fe, [prodKey]: undefined })) }}
-                            />
-                            {prodErr && (
-                              <p className="text-xs mt-1 text-red-600 flex items-center gap-1">
-                                <ExclamationTriangleIcon className="w-3.5 h-3.5 shrink-0" />Requerido
-                              </p>
-                            )}
-                          </div>
-                        </div>
-                      )
-                    })}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
 
         {/* Notes */}
         <div className="border-t border-gray-100 pt-4">

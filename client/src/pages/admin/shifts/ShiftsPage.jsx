@@ -10,7 +10,7 @@ import { formatCLP, formatDateTime } from '../../../lib/format'
 import LoadingSpinner from '../../../components/LoadingSpinner'
 import { ExclamationTriangleIcon, CheckCircleIcon, TrashIcon } from '@heroicons/react/24/outline'
 
-function OpenShiftModal({ open, onClose, onSave, observations = [] }) {
+function OpenShiftModal({ open, onClose, onSave }) {
   const [amount, setAmount] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
@@ -19,7 +19,7 @@ function OpenShiftModal({ open, onClose, onSave, observations = [] }) {
     setLoading(true)
     setError(null)
     try {
-      await api.post('/shifts/open', { opening_amount: parseFloat(amount) || 0, count_observations: observations })
+      await api.post('/shifts/open', { opening_amount: parseFloat(amount) || 0 })
       toast.success('Turno abierto')
       onSave()
     } catch (err) {
@@ -98,60 +98,6 @@ export default function ShiftsPage() {
   const [closingShift, setClosingShift] = useState(null)
   const [movementShift, setMovementShift] = useState(null)
   const [selectedShift, setSelectedShift] = useState(null)
-  const [prevCounts, setPrevCounts] = useState([])
-  const [showCountReview, setShowCountReview] = useState(false)
-  const [countObservations, setCountObservations] = useState({})
-  const [reviewOpeningAmount, setReviewOpeningAmount] = useState('')
-  const [loadingPreOpen, setLoadingPreOpen] = useState(false)
-  const [openingShift, setOpeningShift] = useState(false)
-  const [openShiftError, setOpenShiftError] = useState(null)
-
-  const handlePreOpen = async () => {
-    setLoadingPreOpen(true)
-    try {
-      const r = await api.get('/shifts/last-counts')
-      if (r.data.length > 0) {
-        setPrevCounts(r.data)
-        setCountObservations({})
-        setReviewOpeningAmount('')
-        setOpenShiftError(null)
-        setShowCountReview(true)
-      } else {
-        setShowOpen(true)
-      }
-    } catch {
-      setShowOpen(true)
-    } finally {
-      setLoadingPreOpen(false)
-    }
-  }
-
-  const handleOpenShiftFromReview = async () => {
-    setOpeningShift(true)
-    setOpenShiftError(null)
-    try {
-      const count_observations = Object.entries(countObservations)
-        .filter(([, v]) => v && v.trim() !== '')
-        .map(([id, observation]) => ({ id: parseInt(id), observation }))
-      await api.post('/shifts/open', {
-        opening_amount: parseFloat(reviewOpeningAmount) || 0,
-        count_observations,
-      })
-      toast.success('Turno abierto')
-      setShowCountReview(false)
-      load()
-      refresh()
-    } catch (err) {
-      const data = err.response?.data || {}
-      setOpenShiftError(
-        data.code === 'SHIFT_ALREADY_OPEN'
-          ? 'Ya hay un turno abierto. Solo puede haber uno activo a la vez.'
-          : data.message || 'No se pudo abrir el turno. Inténtalo de nuevo.'
-      )
-    } finally {
-      setOpeningShift(false)
-    }
-  }
 
   const load = async () => {
     setLoading(true)
@@ -168,9 +114,7 @@ export default function ShiftsPage() {
     <Layout title="Turnos de caja">
       <div className="flex flex-wrap gap-3 items-center mb-6">
         {!currentShift ? (
-          <button onClick={handlePreOpen} disabled={loadingPreOpen} className="btn-primary">
-            {loadingPreOpen ? 'Verificando...' : 'Abrir turno'}
-          </button>
+          <button onClick={() => setShowOpen(true)} className="btn-primary">Abrir turno</button>
         ) : (
           <div className="flex gap-3">
             <button onClick={() => setMovementShift(currentShift)} className="btn-secondary">Ingreso / Retiro</button>
@@ -217,74 +161,6 @@ export default function ShiftsPage() {
           </table>
         </div>
       )}
-
-      {/* Count review modal — shown before opening shift if previous counts exist */}
-      <Modal
-        open={showCountReview}
-        onClose={() => setShowCountReview(false)}
-        title="Revisar conteo del turno anterior"
-        size="lg"
-        footer={
-          <>
-            <button onClick={() => setShowCountReview(false)} className="btn-ghost">Cancelar</button>
-            <button onClick={handleOpenShiftFromReview} disabled={openingShift} className="btn-primary">
-              {openingShift ? 'Abriendo...' : 'Abrir turno'}
-            </button>
-          </>
-        }
-      >
-        <div className="space-y-4">
-          {openShiftError && (
-            <div className="rounded-lg border border-red-200 bg-red-50 p-3 flex gap-2 text-sm text-red-700">
-              <ExclamationTriangleIcon className="w-4 h-4 shrink-0 mt-0.5" />
-              {openShiftError}
-            </div>
-          )}
-          <div>
-            <label className="label">Fondo inicial de caja</label>
-            <input
-              type="number"
-              className="input"
-              value={reviewOpeningAmount}
-              onChange={e => setReviewOpeningAmount(e.target.value)}
-              placeholder="0"
-              min="0"
-            />
-          </div>
-          <div>
-            <div className="font-semibold text-sm text-gray-700 mb-1">Conteo del turno anterior</div>
-            <p className="text-xs text-gray-400 mb-3">Agrega una observación si algo no cuadra con el inventario actual.</p>
-            <div className="max-h-72 overflow-y-auto">
-              <table className="w-full text-sm">
-                <thead className="bg-gray-50 border-b border-gray-200 sticky top-0">
-                  <tr>
-                    <th className="px-3 py-2 text-left text-xs font-semibold text-gray-500 uppercase">Producto</th>
-                    <th className="px-3 py-2 text-center text-xs font-semibold text-gray-500 uppercase">Cant.</th>
-                    <th className="px-3 py-2 text-left text-xs font-semibold text-gray-500 uppercase">Observación</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {prevCounts.map(c => (
-                    <tr key={c.id} className="border-b border-gray-100">
-                      <td className="px-3 py-2 font-medium text-gray-800">{c.product_name}</td>
-                      <td className="px-3 py-2 text-center text-gray-700 tabular-nums">{parseFloat(c.counted_qty)}</td>
-                      <td className="px-3 py-2">
-                        <input
-                          type="text"
-                          className="input py-1 text-sm"
-                          placeholder="Sin novedad..."
-                          value={countObservations[c.id] || ''}
-                          onChange={e => setCountObservations(prev => ({ ...prev, [c.id]: e.target.value }))}
-                        />
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </div>
-      </Modal>
 
       <OpenShiftModal open={showOpen} onClose={() => setShowOpen(false)} onSave={() => { setShowOpen(false); load(); refresh() }} />
       {closingShift && <CloseShiftModal shift={closingShift} open={true} onClose={() => setClosingShift(null)} onSave={() => { setClosingShift(null); load(); refresh() }} />}
@@ -427,16 +303,29 @@ function ShiftDetailModal({ shift, onClose }) {
             </div>
           )}
 
-          {/* Product counts */}
-          {detail.product_counts?.length > 0 && (() => {
-            const totalPages = Math.ceil(detail.product_counts.length / PC_PAGE_SIZE)
+          {/* Stock snapshots: opening vs closing */}
+          {detail.stock_snapshots?.length > 0 && (() => {
+            const map = {}
+            for (const s of detail.stock_snapshots) {
+              const key = `${s.item_type}_${s.item_id}`
+              if (!map[key]) map[key] = { item_name: s.item_name, unit: s.unit, opening: null, closing: null }
+              if (s.snapshot_type === 'opening') map[key].opening = parseFloat(s.quantity)
+              if (s.snapshot_type === 'closing') map[key].closing = parseFloat(s.quantity)
+            }
+            const allRows = Object.values(map).sort((a, b) => a.item_name.localeCompare(b.item_name, 'es'))
+            const totalPages = Math.ceil(allRows.length / PC_PAGE_SIZE)
             const page = Math.min(pcPage, totalPages)
-            const rows = detail.product_counts.slice((page - 1) * PC_PAGE_SIZE, page * PC_PAGE_SIZE)
+            const rows = allRows.slice((page - 1) * PC_PAGE_SIZE, page * PC_PAGE_SIZE)
+            const fmtQty = (q) => {
+              if (q === null) return '—'
+              const n = parseFloat(q)
+              return n % 1 === 0 ? n.toString() : n.toLocaleString('es-CL', { maximumFractionDigits: 2 })
+            }
             return (
               <div>
                 <div className="flex items-center justify-between mb-2">
                   <div className="font-semibold text-sm text-gray-700">
-                    Conteo de inventario al cierre <span className="text-gray-400 font-normal">({detail.product_counts.length} productos)</span>
+                    Stock de insumos <span className="text-gray-400 font-normal">({allRows.length} ítems)</span>
                   </div>
                   {totalPages > 1 && (
                     <div className="flex items-center gap-2 text-xs text-gray-500">
@@ -452,19 +341,33 @@ function ShiftDetailModal({ shift, onClose }) {
                   <table className="w-full text-sm">
                     <thead className="bg-gray-50">
                       <tr>
-                        <th className="px-4 py-2 text-left text-xs font-semibold text-gray-500 uppercase">Producto</th>
-                        <th className="px-4 py-2 text-right text-xs font-semibold text-gray-500 uppercase">Cantidad</th>
-                        <th className="px-4 py-2 text-left text-xs font-semibold text-gray-500 uppercase">Observación</th>
+                        <th className="px-4 py-2 text-left text-xs font-semibold text-gray-500 uppercase">Insumo / Producto</th>
+                        <th className="px-4 py-2 text-right text-xs font-semibold text-gray-500 uppercase">Inicio turno</th>
+                        <th className="px-4 py-2 text-right text-xs font-semibold text-gray-500 uppercase">Cierre turno</th>
+                        <th className="px-4 py-2 text-right text-xs font-semibold text-gray-500 uppercase">Diferencia</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {rows.map(pc => (
-                        <tr key={pc.id} className="border-t border-gray-100">
-                          <td className="px-4 py-2.5 font-medium text-gray-800">{pc.product_name}</td>
-                          <td className="px-4 py-2.5 text-right text-gray-700 font-semibold tabular-nums">{parseFloat(pc.counted_qty)}</td>
-                          <td className="px-4 py-2.5 text-gray-400 italic text-xs">{pc.observation || '—'}</td>
-                        </tr>
-                      ))}
+                      {rows.map((row, i) => {
+                        const diff = row.opening !== null && row.closing !== null ? row.closing - row.opening : null
+                        return (
+                          <tr key={i} className="border-t border-gray-100">
+                            <td className="px-4 py-2.5 font-medium text-gray-800">
+                              {row.item_name}
+                              {row.unit && <span className="text-xs text-gray-400 ml-1 font-normal">({row.unit})</span>}
+                            </td>
+                            <td className="px-4 py-2.5 text-right text-gray-600 tabular-nums">{fmtQty(row.opening)}</td>
+                            <td className="px-4 py-2.5 text-right text-gray-600 tabular-nums">{fmtQty(row.closing)}</td>
+                            <td className={`px-4 py-2.5 text-right font-semibold tabular-nums ${
+                              diff === null ? 'text-gray-400' :
+                              diff > 0 ? 'text-emerald-600' :
+                              diff < 0 ? 'text-orange-500' : 'text-gray-400'
+                            }`}>
+                              {diff === null ? '—' : diff === 0 ? '0' : `${diff > 0 ? '+' : ''}${fmtQty(diff)}`}
+                            </td>
+                          </tr>
+                        )
+                      })}
                     </tbody>
                   </table>
                 </div>
