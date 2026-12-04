@@ -22,16 +22,7 @@ function ProductForm({ product, categories, onSave, onClose }) {
     active: product?.active !== false,
   })
   const [imageFile, setImageFile] = useState(null)
-  const [sizes, setSizes] = useState(product?.sizes || [])
   const [loading, setLoading] = useState(false)
-
-  const addSize = () => setSizes(prev => [...prev, { name: '', price: '' }])
-  const removeSize = (i) => setSizes(prev => prev.filter((_, idx) => idx !== i))
-  const updateSize = (i, field, val) => setSizes(prev => {
-    const next = [...prev]
-    next[i] = { ...next[i], [field]: val }
-    return next
-  })
 
   const handleSubmit = async () => {
     if (!form.name || !form.type) return toast.error('Nombre y tipo requeridos')
@@ -39,7 +30,6 @@ function ProductForm({ product, categories, onSave, onClose }) {
     try {
       const fd = new FormData()
       Object.entries(form).forEach(([k, v]) => fd.append(k, v))
-      fd.append('sizes', JSON.stringify(sizes.filter(s => s.name && s.price)))
       if (imageFile) fd.append('image', imageFile)
 
       if (product) {
@@ -109,12 +99,10 @@ function ProductForm({ product, categories, onSave, onClose }) {
           <label className="label">Costo indirecto</label>
           <input type="number" className="input" value={form.indirect_cost} onChange={e => setForm(f => ({ ...f, indirect_cost: e.target.value }))} min="0" />
         </div>
-        {form.type === 'reventa' && (
-          <div>
-            <label className="label">Stock actual</label>
-            <input type="number" className="input" value={form.stock} onChange={e => setForm(f => ({ ...f, stock: e.target.value }))} min="0" step="1" />
-          </div>
-        )}
+        <div>
+          <label className="label">Stock actual</label>
+          <input type="number" className="input" value={form.stock} onChange={e => setForm(f => ({ ...f, stock: e.target.value }))} min="0" step="1" />
+        </div>
         <div className="flex items-center gap-4">
           <label className="flex items-center gap-2 cursor-pointer">
             <input type="checkbox" checked={form.is_pizza} onChange={e => setForm(f => ({ ...f, is_pizza: e.target.checked }))} className="w-4 h-4 accent-brand-red" />
@@ -139,22 +127,6 @@ function ProductForm({ product, categories, onSave, onClose }) {
         </div>
       </div>
 
-      {/* Sizes */}
-      <div className="mt-6">
-        <div className="flex items-center justify-between mb-3">
-          <div className="text-sm font-semibold text-gray-700">Tamaños (opcional)</div>
-          <button onClick={addSize} className="text-xs text-brand-red hover:underline">+ Agregar tamaño</button>
-        </div>
-        {sizes.map((size, i) => (
-          <div key={i} className="flex gap-2 mb-2 items-center">
-            <input placeholder="Ej: Mediana" className="input flex-1" value={size.name} onChange={e => updateSize(i, 'name', e.target.value)} />
-            <input placeholder="Precio" type="number" className="input w-28" value={size.price} onChange={e => updateSize(i, 'price', e.target.value)} />
-            <button onClick={() => removeSize(i)} className="text-red-400 hover:text-red-600 p-1">
-              <TrashIcon className="w-4 h-4" />
-            </button>
-          </div>
-        ))}
-      </div>
     </Modal>
   )
 }
@@ -249,7 +221,7 @@ export default function ProductsPage() {
                       <Badge variant={p.type === 'elaborado' ? 'info' : 'gray'}>{p.type}</Badge>
                       {p.type === 'reventa' && (
                         <span className={`ml-2 text-xs font-medium ${parseFloat(p.stock) > 0 ? 'text-green-600' : 'text-red-500'}`}>
-                          Stock: {parseFloat(p.stock ?? 0)}
+                          Stock: {Math.round(parseFloat(p.stock ?? 0))}
                         </span>
                       )}
                     </td>

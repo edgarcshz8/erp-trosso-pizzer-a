@@ -348,7 +348,7 @@ function ShiftDetailModal({ shift, onClose }) {
                             <td className="px-4 py-2.5 font-medium text-gray-800">{item.name}</td>
                             {hasAnyStock && (
                               <td className="px-4 py-2.5 text-right text-gray-500 tabular-nums">
-                                {stock !== undefined ? (stock % 1 === 0 ? stock : stock.toLocaleString('es-CL', { maximumFractionDigits: 2 })) : '—'}
+                                {stock !== undefined ? Math.round(stock) : '—'}
                               </td>
                             )}
                             <td className="px-4 py-2.5 text-right text-gray-600 tabular-nums">{parseInt(item.qty_sold)}</td>
