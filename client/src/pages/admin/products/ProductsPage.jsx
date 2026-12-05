@@ -17,7 +17,6 @@ function ProductForm({ product, categories, onSave, onClose }) {
     price: product?.price != null ? Math.round(parseFloat(product.price)) : '',
     type: product?.type || 'elaborado',
     indirect_cost: product?.indirect_cost != null ? Math.round(parseFloat(product.indirect_cost)) : '0',
-    stock: product?.stock != null ? Math.round(parseFloat(product.stock)) : '',
     is_pizza: product?.is_pizza || false,
     active: product?.active !== false,
   })
@@ -98,10 +97,6 @@ function ProductForm({ product, categories, onSave, onClose }) {
         <div>
           <label className="label">Costo indirecto</label>
           <input type="number" className="input" value={form.indirect_cost} onChange={e => setForm(f => ({ ...f, indirect_cost: e.target.value }))} min="0" />
-        </div>
-        <div>
-          <label className="label">Stock actual</label>
-          <input type="number" className="input" value={form.stock} onChange={e => setForm(f => ({ ...f, stock: e.target.value }))} min="0" step="1" />
         </div>
         <div className="flex items-center gap-4">
           <label className="flex items-center gap-2 cursor-pointer">
