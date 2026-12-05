@@ -220,7 +220,7 @@ function ProductAdjustModal({ product, onSave, onClose }) {
       <div className="space-y-3">
         <div><label className="label">Tipo de ajuste</label>
           <select className="input" value={form.type} onChange={e => setForm(f => ({ ...f, type: e.target.value }))}>
-            <option value="merma">Merma — reduce stock{product.type === 'elaborado' ? ' y devuelve insumos' : ''}</option>
+            <option value="merma">Merma — reduce stock</option>
             <option value="ajuste">Ajuste manual</option>
           </select>
         </div>

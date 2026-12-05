@@ -319,25 +319,6 @@ router.post('/:id/adjust', requireAuth, async (req, res) => {
     const newStock = Math.max(0, parseFloat(product.stock || 0) + qty);
     await client.query('UPDATE products SET stock = $1 WHERE id = $2', [newStock, id]);
 
-    // Si es merma (negativo) y es elaborado: devolver insumos via receta
-    if (qty < 0 && product.type === 'elaborado') {
-      const restoreQty = Math.abs(qty);
-      const recipes = await client.query(
-        'SELECT r.*, s.name as supply_name FROM recipes r JOIN supplies s ON r.supply_id = s.id WHERE r.product_id = $1 AND r.size_id IS NULL',
-        [id]
-      );
-      for (const recipe of recipes.rows) {
-        const addQty = parseFloat(recipe.quantity) * restoreQty;
-        await client.query(
-          'UPDATE supplies SET stock = stock + $1 WHERE id = $2',
-          [addQty, recipe.supply_id]
-        );
-        await client.query(
-          'INSERT INTO stock_movements (supply_id, type, quantity, reason, created_by) VALUES ($1, $2, $3, $4, $5)',
-          [recipe.supply_id, 'ajuste', addQty, `Merma ${product.name} (${restoreQty} un.)`, req.user.id]
-        );
-      }
-    }
 
     await client.query(
       'INSERT INTO product_stock_movements (product_id, type, quantity, reason, created_by) VALUES ($1, $2, $3, $4, $5)',
