@@ -24,8 +24,9 @@ async function deductStock(client, productId, sizeId, quantity, saleId, userId, 
   }
 
   const deductQty = quantity * multiplier;
+  const productType = prodResult.rows[0].type;
 
-  // Todos los productos: descontar stock del producto (insumos se consumen en producción, no en venta)
+  // Descontar stock del producto
   await client.query(
     'UPDATE products SET stock = GREATEST(0, stock - $1) WHERE id = $2',
     [deductQty, productId]
@@ -36,6 +37,30 @@ async function deductStock(client, productId, sizeId, quantity, saleId, userId, 
       [productId, 'venta', -deductQty, `Venta #${saleId}`, saleId, userId]
     );
   } catch {}
+
+  // Descontar insumos via receta (elaborado)
+  if (productType === 'elaborado') {
+    let recipeQuery = 'SELECT r.*, s.stock FROM recipes r JOIN supplies s ON r.supply_id = s.id WHERE r.product_id = $1';
+    const recipeParams = [productId];
+    if (sizeId) {
+      recipeQuery += ' AND (r.size_id = $2 OR r.size_id IS NULL)';
+      recipeParams.push(sizeId);
+    } else {
+      recipeQuery += ' AND r.size_id IS NULL';
+    }
+    const recipes = await client.query(recipeQuery, recipeParams);
+    for (const recipe of recipes.rows) {
+      const supplyDeduct = parseFloat(recipe.quantity) * deductQty;
+      await client.query(
+        'UPDATE supplies SET stock = GREATEST(0, stock - $1) WHERE id = $2',
+        [supplyDeduct, recipe.supply_id]
+      );
+      await client.query(
+        'INSERT INTO stock_movements (supply_id, type, quantity, reason, reference_id, created_by) VALUES ($1, $2, $3, $4, $5, $6)',
+        [recipe.supply_id, 'venta', -supplyDeduct, `Venta #${saleId}`, saleId, userId]
+      );
+    }
+  }
 }
 
 // GET /api/sales/delivery-count  — pending delivery orders badge
@@ -276,12 +301,17 @@ router.delete('/:id', requireAdmin, async (req, res) => {
       return res.status(404).json({ error: 'Venta no encontrada' });
     }
 
-    const itemsRes = await client.query('SELECT * FROM sale_items WHERE sale_id = $1', [id]);
+    const itemsRes = await client.query(`
+      SELECT si.*, p.type as product_type
+      FROM sale_items si
+      JOIN products p ON si.product_id = p.id
+      WHERE si.sale_id = $1
+    `, [id]);
 
     for (const item of itemsRes.rows) {
       const qty = parseInt(item.quantity);
 
-      // Restaurar stock del producto (todos los tipos)
+      // Restaurar stock del producto
       if (item.is_half_half) {
         if (item.half1_product_id) {
           await client.query('UPDATE products SET stock = stock + $1 WHERE id = $2', [qty * 0.5, item.half1_product_id]);
@@ -304,7 +334,48 @@ router.delete('/:id', requireAdmin, async (req, res) => {
         await client.query('UPDATE products SET stock = stock + $1 WHERE id = $2', [qty * multiplier, item.product_id]);
       }
 
-      // Revertir insumos de extras (extras siguen consumiendo insumos en la venta)
+      // Restaurar insumos via receta (elaborado)
+      if (item.product_type === 'elaborado') {
+        const restoreProduct = async (productId, sizeId, restoreQty) => {
+          let recipeQuery = 'SELECT * FROM recipes WHERE product_id = $1';
+          const recipeParams = [productId];
+          if (sizeId) {
+            recipeQuery += ' AND (size_id = $2 OR size_id IS NULL)';
+            recipeParams.push(sizeId);
+          } else {
+            recipeQuery += ' AND size_id IS NULL';
+          }
+          const recipes = await client.query(recipeQuery, recipeParams);
+          for (const recipe of recipes.rows) {
+            const addQty = parseFloat(recipe.quantity) * restoreQty;
+            await client.query('UPDATE supplies SET stock = stock + $1 WHERE id = $2', [addQty, recipe.supply_id]);
+            await client.query(
+              'INSERT INTO stock_movements (supply_id, type, quantity, reason, reference_id, created_by) VALUES ($1, $2, $3, $4, $5, $6)',
+              [recipe.supply_id, 'ajuste', addQty, `Anulación venta #${id}`, id, saleRes.rows[0].created_by]
+            );
+          }
+        };
+
+        if (item.is_half_half) {
+          if (item.half1_product_id) await restoreProduct(item.half1_product_id, item.size_id, qty * 0.5);
+          if (item.half2_product_id) await restoreProduct(item.half2_product_id, item.size_id, qty * 0.5);
+        } else {
+          let multiplier = 1;
+          let isTrozo = item.is_slice;
+          if (!isTrozo && item.size_id) {
+            const sizeRes2 = await client.query('SELECT name FROM product_sizes WHERE id = $1', [item.size_id]);
+            isTrozo = (sizeRes2.rows[0]?.name || '').toLowerCase().includes('trozo');
+          }
+          if (isTrozo) {
+            const settingRes = await client.query("SELECT value FROM settings WHERE key = 'pizza_slice_pct'");
+            const pct = settingRes.rows[0]?.value;
+            if (pct != null) multiplier = parseFloat(pct) / 100;
+          }
+          await restoreProduct(item.product_id, item.size_id, qty * multiplier);
+        }
+      }
+
+      // Restaurar insumos de extras
       const extrasRes = await client.query(`
         SELECT sie.quantity, ei.supply_id, ei.quantity as recipe_qty
         FROM sale_item_extras sie
