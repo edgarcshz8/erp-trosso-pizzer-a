@@ -161,7 +161,7 @@ function MovementsDrawer({ supply, onClose }) {
 // ─── Product components ──────────────────────────────────────────────────────
 
 function ProductPurchaseModal({ product, onSave, onClose }) {
-  const [form, setForm] = useState({ quantity: '', reason: '' })
+  const [form, setForm] = useState({ quantity: '', reason: '', deduct_supplies: true })
   const [loading, setLoading] = useState(false)
 
   const handleSubmit = async () => {
@@ -184,11 +184,14 @@ function ProductPurchaseModal({ product, onSave, onClose }) {
       <div className="space-y-3">
         <div className="bg-gray-50 rounded-xl p-3 text-sm">
           <div className="text-gray-500">Stock actual: <span className="font-bold text-gray-800">{Math.round(parseFloat(product.stock || 0))} unidades</span></div>
-          {product.type === 'elaborado' && (
-            <div className="text-xs text-amber-600 mt-1">Los insumos de la receta se descontarán automáticamente</div>
-          )}
         </div>
         <div><label className="label">Unidades a agregar *</label><input type="number" className="input" value={form.quantity} onChange={e => setForm(f => ({ ...f, quantity: e.target.value }))} min="1" step="1" placeholder="0" /></div>
+        {product.type === 'elaborado' && (
+          <label className="flex items-center gap-2 cursor-pointer select-none">
+            <input type="checkbox" className="w-4 h-4 accent-brand-red" checked={form.deduct_supplies} onChange={e => setForm(f => ({ ...f, deduct_supplies: e.target.checked }))} />
+            <span className="text-sm text-gray-700">Descontar insumos según receta</span>
+          </label>
+        )}
         <div><label className="label">Notas (opcional)</label><input className="input" value={form.reason} onChange={e => setForm(f => ({ ...f, reason: e.target.value }))} placeholder="Producción matutina..." /></div>
       </div>
     </Modal>

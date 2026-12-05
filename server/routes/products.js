@@ -245,7 +245,7 @@ router.get('/:id/movements', requireAuth, async (req, res) => {
 // POST /api/products/:id/purchase — producción: sube stock y descuenta insumos via receta
 router.post('/:id/purchase', requireAuth, async (req, res) => {
   const { id } = req.params;
-  const { quantity, reason } = req.body;
+  const { quantity, reason, deduct_supplies } = req.body;
   if (!quantity || parseFloat(quantity) <= 0) return res.status(400).json({ error: 'Cantidad inválida' });
 
   const client = await pool.connect();
@@ -263,8 +263,9 @@ router.post('/:id/purchase', requireAuth, async (req, res) => {
     const newStock = parseFloat(product.stock || 0) + qty;
     await client.query('UPDATE products SET stock = $1 WHERE id = $2', [newStock, id]);
 
-    // Descontar insumos via receta solo si es elaborado
-    if (product.type === 'elaborado') {
+    // Descontar insumos via receta solo si es elaborado y el flag está activo
+    const shouldDeduct = deduct_supplies === true || deduct_supplies === 'true';
+    if (product.type === 'elaborado' && shouldDeduct) {
       const recipes = await client.query(
         'SELECT r.*, s.name as supply_name FROM recipes r JOIN supplies s ON r.supply_id = s.id WHERE r.product_id = $1 AND r.size_id IS NULL',
         [id]
