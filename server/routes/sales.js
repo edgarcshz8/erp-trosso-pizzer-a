@@ -4,11 +4,10 @@ const pool = require('../db');
 const { requireAuth, requireAdmin } = require('../middleware/auth');
 
 async function deductStock(client, productId, sizeId, quantity, saleId, userId, isHalfHalf = false, isTrozo = false) {
-  const prodResult = await client.query('SELECT * FROM products WHERE id = $1', [productId]);
+  const prodResult = await client.query('SELECT type FROM products WHERE id = $1', [productId]);
   if (!prodResult.rows[0]) return;
-  const product = prodResult.rows[0];
 
-  // Resolve portion multiplier: global pizza_slice_pct for trozo (by size name or isTrozo flag), then isHalfHalf
+  // Resolve portion multiplier
   let multiplier = isHalfHalf ? 0.5 : 1;
   if (sizeId) {
     const sizeRes = await client.query('SELECT name FROM product_sizes WHERE id = $1', [sizeId]);
@@ -24,35 +23,19 @@ async function deductStock(client, productId, sizeId, quantity, saleId, userId, 
     if (pct != null) multiplier = parseFloat(pct) / 100;
   }
 
-  if (product.type === 'elaborado') {
-    let recipeQuery = 'SELECT r.*, s.stock FROM recipes r JOIN supplies s ON r.supply_id = s.id WHERE r.product_id = $1';
-    const recipeParams = [productId];
-    if (sizeId) {
-      recipeQuery += ' AND (r.size_id = $2 OR r.size_id IS NULL)';
-      recipeParams.push(sizeId);
-    } else {
-      recipeQuery += ' AND r.size_id IS NULL';
-    }
+  const deductQty = quantity * multiplier;
 
-    const recipes = await client.query(recipeQuery, recipeParams);
-
-    for (const recipe of recipes.rows) {
-      const deductQty = parseFloat(recipe.quantity) * multiplier * quantity;
-      await client.query(
-        'UPDATE supplies SET stock = GREATEST(0, stock - $1) WHERE id = $2',
-        [deductQty, recipe.supply_id]
-      );
-      await client.query(
-        'INSERT INTO stock_movements (supply_id, type, quantity, reason, reference_id, created_by) VALUES ($1, $2, $3, $4, $5, $6)',
-        [recipe.supply_id, 'venta', -deductQty, `Venta #${saleId}`, saleId, userId]
-      );
-    }
-  } else if (product.type === 'reventa') {
+  // Todos los productos: descontar stock del producto (insumos se consumen en producción, no en venta)
+  await client.query(
+    'UPDATE products SET stock = GREATEST(0, stock - $1) WHERE id = $2',
+    [deductQty, productId]
+  );
+  try {
     await client.query(
-      'UPDATE products SET stock = GREATEST(0, stock - $1) WHERE id = $2',
-      [quantity * multiplier, productId]
+      'INSERT INTO product_stock_movements (product_id, type, quantity, reason, reference_id, created_by) VALUES ($1, $2, $3, $4, $5, $6)',
+      [productId, 'venta', -deductQty, `Venta #${saleId}`, saleId, userId]
     );
-  }
+  } catch {}
 }
 
 // GET /api/sales/delivery-count  — pending delivery orders badge
@@ -293,69 +276,35 @@ router.delete('/:id', requireAdmin, async (req, res) => {
       return res.status(404).json({ error: 'Venta no encontrada' });
     }
 
-    // Load all items with product type
-    const itemsRes = await client.query(`
-      SELECT si.*, p.type as product_type
-      FROM sale_items si
-      JOIN products p ON si.product_id = p.id
-      WHERE si.sale_id = $1
-    `, [id]);
+    const itemsRes = await client.query('SELECT * FROM sale_items WHERE sale_id = $1', [id]);
 
     for (const item of itemsRes.rows) {
       const qty = parseInt(item.quantity);
 
-      // --- Reverse product stock ---
-      if (item.product_type === 'reventa') {
-        await client.query(
-          'UPDATE products SET stock = stock + $1 WHERE id = $2',
-          [qty, item.product_id]
-        );
-      } else {
-        // elaborado: reverse via recipes
-        const restoreProduct = async (productId, sizeId, restoreQty) => {
-          let recipeQuery = 'SELECT * FROM recipes WHERE product_id = $1';
-          const recipeParams = [productId];
-          if (sizeId) {
-            recipeQuery += ' AND (size_id = $2 OR size_id IS NULL)';
-            recipeParams.push(sizeId);
-          } else {
-            recipeQuery += ' AND size_id IS NULL';
-          }
-          const recipes = await client.query(recipeQuery, recipeParams);
-          for (const recipe of recipes.rows) {
-            const addQty = parseFloat(recipe.quantity) * restoreQty;
-            await client.query(
-              'UPDATE supplies SET stock = stock + $1 WHERE id = $2',
-              [addQty, recipe.supply_id]
-            );
-            await client.query(
-              'INSERT INTO stock_movements (supply_id, type, quantity, reason, reference_id, created_by) VALUES ($1, $2, $3, $4, $5, $6)',
-              [recipe.supply_id, 'ajuste', addQty, `Anulación venta #${id}`, id, saleRes.rows[0].created_by]
-            );
-          }
-        };
-
-        if (item.is_half_half) {
-          if (item.half1_product_id) await restoreProduct(item.half1_product_id, item.size_id, qty * 0.5);
-          if (item.half2_product_id) await restoreProduct(item.half2_product_id, item.size_id, qty * 0.5);
-        } else {
-          let multiplier = 1;
-          // Check if this was a trozo sale (by flag or by size name)
-          let isTrozo = item.is_slice;
-          if (!isTrozo && item.size_id) {
-            const sizeRes = await client.query('SELECT name FROM product_sizes WHERE id = $1', [item.size_id]);
-            isTrozo = (sizeRes.rows[0]?.name || '').toLowerCase().includes('trozo');
-          }
-          if (isTrozo) {
-            const settingRes = await client.query("SELECT value FROM settings WHERE key = 'pizza_slice_pct'");
-            const pct = settingRes.rows[0]?.value;
-            if (pct != null) multiplier = parseFloat(pct) / 100;
-          }
-          await restoreProduct(item.product_id, item.size_id, qty * multiplier);
+      // Restaurar stock del producto (todos los tipos)
+      if (item.is_half_half) {
+        if (item.half1_product_id) {
+          await client.query('UPDATE products SET stock = stock + $1 WHERE id = $2', [qty * 0.5, item.half1_product_id]);
         }
+        if (item.half2_product_id) {
+          await client.query('UPDATE products SET stock = stock + $1 WHERE id = $2', [qty * 0.5, item.half2_product_id]);
+        }
+      } else {
+        let multiplier = 1;
+        let isTrozo = item.is_slice;
+        if (!isTrozo && item.size_id) {
+          const sizeRes = await client.query('SELECT name FROM product_sizes WHERE id = $1', [item.size_id]);
+          isTrozo = (sizeRes.rows[0]?.name || '').toLowerCase().includes('trozo');
+        }
+        if (isTrozo) {
+          const settingRes = await client.query("SELECT value FROM settings WHERE key = 'pizza_slice_pct'");
+          const pct = settingRes.rows[0]?.value;
+          if (pct != null) multiplier = parseFloat(pct) / 100;
+        }
+        await client.query('UPDATE products SET stock = stock + $1 WHERE id = $2', [qty * multiplier, item.product_id]);
       }
 
-      // --- Reverse extras supply stock ---
+      // Revertir insumos de extras (extras siguen consumiendo insumos en la venta)
       const extrasRes = await client.query(`
         SELECT sie.quantity, ei.supply_id, ei.quantity as recipe_qty
         FROM sale_item_extras sie
@@ -365,10 +314,7 @@ router.delete('/:id', requireAdmin, async (req, res) => {
 
       for (const extra of extrasRes.rows) {
         const addQty = parseFloat(extra.quantity) * parseFloat(extra.recipe_qty);
-        await client.query(
-          'UPDATE supplies SET stock = stock + $1 WHERE id = $2',
-          [addQty, extra.supply_id]
-        );
+        await client.query('UPDATE supplies SET stock = stock + $1 WHERE id = $2', [addQty, extra.supply_id]);
       }
     }
 

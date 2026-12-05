@@ -222,4 +222,137 @@ router.delete('/:id', requireAdmin, async (req, res) => {
   }
 });
 
+// GET /api/products/:id/movements
+router.get('/:id/movements', requireAuth, async (req, res) => {
+  try {
+    const { limit = 50 } = req.query;
+    const result = await pool.query(`
+      SELECT psm.*, u.name as user_name
+      FROM product_stock_movements psm
+      LEFT JOIN users u ON psm.created_by = u.id
+      WHERE psm.product_id = $1
+      ORDER BY psm.created_at DESC
+      LIMIT $2
+    `, [req.params.id, limit]);
+    res.json(result.rows);
+  } catch (err) {
+    if (err.code === '42P01') return res.json([]);
+    console.error(err);
+    res.status(500).json({ error: 'Error de servidor' });
+  }
+});
+
+// POST /api/products/:id/purchase — producción: sube stock y descuenta insumos via receta
+router.post('/:id/purchase', requireAuth, async (req, res) => {
+  const { id } = req.params;
+  const { quantity, reason } = req.body;
+  if (!quantity || parseFloat(quantity) <= 0) return res.status(400).json({ error: 'Cantidad inválida' });
+
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+
+    const qty = parseFloat(quantity);
+    const prodResult = await client.query('SELECT * FROM products WHERE id = $1 AND active = true', [id]);
+    if (!prodResult.rows[0]) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ error: 'Producto no encontrado' });
+    }
+    const product = prodResult.rows[0];
+
+    const newStock = parseFloat(product.stock || 0) + qty;
+    await client.query('UPDATE products SET stock = $1 WHERE id = $2', [newStock, id]);
+
+    // Descontar insumos via receta solo si es elaborado
+    if (product.type === 'elaborado') {
+      const recipes = await client.query(
+        'SELECT r.*, s.name as supply_name FROM recipes r JOIN supplies s ON r.supply_id = s.id WHERE r.product_id = $1 AND r.size_id IS NULL',
+        [id]
+      );
+      for (const recipe of recipes.rows) {
+        const deductQty = parseFloat(recipe.quantity) * qty;
+        await client.query(
+          'UPDATE supplies SET stock = GREATEST(0, stock - $1) WHERE id = $2',
+          [deductQty, recipe.supply_id]
+        );
+        await client.query(
+          'INSERT INTO stock_movements (supply_id, type, quantity, reason, created_by) VALUES ($1, $2, $3, $4, $5)',
+          [recipe.supply_id, 'ajuste', -deductQty, `Producción ${product.name} (${qty} un.)`, req.user.id]
+        );
+      }
+    }
+
+    await client.query(
+      'INSERT INTO product_stock_movements (product_id, type, quantity, reason, created_by) VALUES ($1, $2, $3, $4, $5)',
+      [id, 'produccion', qty, reason || null, req.user.id]
+    );
+
+    await client.query('COMMIT');
+    res.json({ stock: newStock });
+  } catch (err) {
+    await client.query('ROLLBACK');
+    console.error(err);
+    res.status(500).json({ error: 'Error de servidor' });
+  } finally {
+    client.release();
+  }
+});
+
+// POST /api/products/:id/adjust — merma o ajuste manual
+router.post('/:id/adjust', requireAuth, async (req, res) => {
+  const { id } = req.params;
+  const { quantity, type, reason } = req.body;
+  if (!quantity) return res.status(400).json({ error: 'Cantidad requerida' });
+
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+
+    const qty = parseFloat(quantity); // ya con signo (negativo para merma)
+    const prodResult = await client.query('SELECT * FROM products WHERE id = $1 AND active = true', [id]);
+    if (!prodResult.rows[0]) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ error: 'Producto no encontrado' });
+    }
+    const product = prodResult.rows[0];
+
+    const newStock = Math.max(0, parseFloat(product.stock || 0) + qty);
+    await client.query('UPDATE products SET stock = $1 WHERE id = $2', [newStock, id]);
+
+    // Si es merma (negativo) y es elaborado: devolver insumos via receta
+    if (qty < 0 && product.type === 'elaborado') {
+      const restoreQty = Math.abs(qty);
+      const recipes = await client.query(
+        'SELECT r.*, s.name as supply_name FROM recipes r JOIN supplies s ON r.supply_id = s.id WHERE r.product_id = $1 AND r.size_id IS NULL',
+        [id]
+      );
+      for (const recipe of recipes.rows) {
+        const addQty = parseFloat(recipe.quantity) * restoreQty;
+        await client.query(
+          'UPDATE supplies SET stock = stock + $1 WHERE id = $2',
+          [addQty, recipe.supply_id]
+        );
+        await client.query(
+          'INSERT INTO stock_movements (supply_id, type, quantity, reason, created_by) VALUES ($1, $2, $3, $4, $5)',
+          [recipe.supply_id, 'ajuste', addQty, `Merma ${product.name} (${restoreQty} un.)`, req.user.id]
+        );
+      }
+    }
+
+    await client.query(
+      'INSERT INTO product_stock_movements (product_id, type, quantity, reason, created_by) VALUES ($1, $2, $3, $4, $5)',
+      [id, type || 'ajuste', qty, reason || null, req.user.id]
+    );
+
+    await client.query('COMMIT');
+    res.json({ stock: newStock });
+  } catch (err) {
+    await client.query('ROLLBACK');
+    console.error(err);
+    res.status(500).json({ error: 'Error de servidor' });
+  } finally {
+    client.release();
+  }
+});
+
 module.exports = router;
