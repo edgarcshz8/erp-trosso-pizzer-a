@@ -217,7 +217,7 @@ router.post('/open', requireAuth, async (req, res) => {
     // Take opening stock snapshot for reventa products — graceful if migration 013 not applied yet
     try {
       const shiftId = result.rows[0].id;
-      const prodRes = await pool.query("SELECT id, name, stock FROM products WHERE active = true AND type = 'reventa' ORDER BY name");
+      const prodRes = await pool.query("SELECT id, name, stock FROM products WHERE active = true ORDER BY name");
       for (const p of prodRes.rows) {
         await pool.query(
           'INSERT INTO shift_stock_snapshots (shift_id, item_type, item_id, item_name, unit, quantity, snapshot_type) VALUES ($1,$2,$3,$4,$5,$6,$7)',
