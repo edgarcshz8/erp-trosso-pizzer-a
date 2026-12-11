@@ -222,6 +222,29 @@ router.delete('/:id', requireAdmin, async (req, res) => {
   }
 });
 
+// POST /api/products/:id/slice-adjust — ajusta trozos disponibles
+router.post('/:id/slice-adjust', requireAuth, async (req, res) => {
+  const { id } = req.params;
+  const { quantity, type, reason } = req.body; // quantity ya con signo (positivo=agregar, negativo=merma)
+  if (!quantity) return res.status(400).json({ error: 'Cantidad requerida' });
+
+  try {
+    const qty = parseInt(quantity);
+    const prodResult = await pool.query('SELECT * FROM products WHERE id = $1 AND active = true', [id]);
+    if (!prodResult.rows[0]) return res.status(404).json({ error: 'Producto no encontrado' });
+
+    const newSliceStock = Math.max(0, (prodResult.rows[0].slice_stock || 0) + qty);
+    const result = await pool.query(
+      'UPDATE products SET slice_stock = $1 WHERE id = $2 RETURNING slice_stock',
+      [newSliceStock, id]
+    );
+    res.json({ slice_stock: result.rows[0].slice_stock });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Error de servidor' });
+  }
+});
+
 // GET /api/products/:id/movements
 router.get('/:id/movements', requireAuth, async (req, res) => {
   try {
