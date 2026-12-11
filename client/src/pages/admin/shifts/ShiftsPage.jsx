@@ -329,6 +329,7 @@ function ShiftDetailModal({ shift, onClose }) {
               }
             }
             const hasAnyStock = Object.keys(openingMap).length > 0
+            const slicePct = detail.pizza_slice_pct
             return (
               <div>
                 <div className="font-semibold text-sm text-gray-700 mb-2">Venta por producto</div>
@@ -343,15 +344,33 @@ function ShiftDetailModal({ shift, onClose }) {
                     <tbody>
                       {detail.items_summary.map((item, i) => {
                         const stock = openingMap[parseInt(item.product_id)]
+                        const qty = parseInt(item.qty_sold)
+                        const isTrozo = item.is_trozo
+                        const pizzaEquiv = isTrozo && slicePct ? qty * (slicePct / 100) : null
+                        const pizzaEquivStr = pizzaEquiv != null
+                          ? (Number.isInteger(pizzaEquiv) ? pizzaEquiv : parseFloat(pizzaEquiv.toFixed(2)))
+                          : null
                         return (
                           <tr key={i} className="border-t border-gray-100">
-                            <td className="px-4 py-2.5 font-medium text-gray-800">{item.name}</td>
+                            <td className="px-4 py-2.5 font-medium text-gray-800">
+                              {item.name}
+                              {isTrozo && <span className="ml-1.5 text-xs font-normal text-orange-500 bg-orange-50 px-1.5 py-0.5 rounded">trozo</span>}
+                            </td>
                             {hasAnyStock && (
                               <td className="px-4 py-2.5 text-right text-gray-500 tabular-nums">
-                                {stock !== undefined ? Math.round(stock) : '—'}
+                                {!isTrozo && stock !== undefined ? Math.round(stock) : '—'}
                               </td>
                             )}
-                            <td className="px-4 py-2.5 text-right text-gray-600 tabular-nums">{parseInt(item.qty_sold)}</td>
+                            <td className="px-4 py-2.5 text-right text-gray-600 tabular-nums">
+                              {isTrozo ? (
+                                <span>
+                                  {qty} trozo{qty !== 1 ? 's' : ''}
+                                  {pizzaEquivStr != null && (
+                                    <span className="ml-1 text-xs text-gray-400">= {pizzaEquivStr} pizza{pizzaEquivStr !== 1 ? 's' : ''}</span>
+                                  )}
+                                </span>
+                              ) : qty}
+                            </td>
                             <td className="px-4 py-2.5 text-right font-semibold text-brand-red">{formatCLP(item.revenue)}</td>
                           </tr>
                         )

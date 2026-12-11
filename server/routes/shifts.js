@@ -146,21 +146,28 @@ router.get('/:id', requireAuth, async (req, res) => {
     const retiros = movResult.rows.filter(m => m.type === 'retiro').reduce((s, m) => s + parseFloat(m.amount), 0);
 
     const itemsResult = await pool.query(`
-      SELECT p.id as product_id, p.name, SUM(si.quantity) as qty_sold,
+      SELECT p.id as product_id, p.name,
+        (si.is_slice = true OR LOWER(COALESCE(ps.name, '')) LIKE '%trozo%') as is_trozo,
+        SUM(si.quantity) as qty_sold,
         SUM(si.unit_price * si.quantity - COALESCE(si.discount, 0)) as revenue
       FROM sale_items si
       JOIN products p ON si.product_id = p.id
       JOIN sales sa ON si.sale_id = sa.id
+      LEFT JOIN product_sizes ps ON si.size_id = ps.id
       WHERE sa.shift_id = $1 AND sa.status = 'paid'
-      GROUP BY p.id, p.name
-      ORDER BY revenue DESC
+      GROUP BY p.id, p.name, (si.is_slice = true OR LOWER(COALESCE(ps.name, '')) LIKE '%trozo%')
+      ORDER BY p.name ASC, is_trozo ASC
     `, [req.params.id]);
+
+    const slicePctRes = await pool.query("SELECT value FROM settings WHERE key = 'pizza_slice_pct'");
+    const pizza_slice_pct = slicePctRes.rows[0]?.value ? parseFloat(slicePctRes.rows[0].value) : null;
 
     res.json({
       shift: shiftResult.rows[0],
       sales: salesResult.rows,
       movements: movResult.rows,
       items_summary: itemsResult.rows,
+      pizza_slice_pct,
       product_counts: productCountsRows,
       stock_snapshots: stockSnapshotsRows,
       totals: {
