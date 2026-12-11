@@ -224,12 +224,18 @@ router.post('/open', requireAuth, async (req, res) => {
     // Take opening stock snapshot for reventa products — graceful if migration 013 not applied yet
     try {
       const shiftId = result.rows[0].id;
-      const prodRes = await pool.query("SELECT id, name, stock FROM products WHERE active = true ORDER BY name");
+      const prodRes = await pool.query("SELECT id, name, stock, is_pizza, slice_stock FROM products WHERE active = true ORDER BY name");
       for (const p of prodRes.rows) {
         await pool.query(
           'INSERT INTO shift_stock_snapshots (shift_id, item_type, item_id, item_name, unit, quantity, snapshot_type) VALUES ($1,$2,$3,$4,$5,$6,$7)',
           [shiftId, 'product', p.id, p.name, 'unidad', parseFloat(p.stock) || 0, 'opening']
         );
+        if (p.is_pizza) {
+          await pool.query(
+            'INSERT INTO shift_stock_snapshots (shift_id, item_type, item_id, item_name, unit, quantity, snapshot_type) VALUES ($1,$2,$3,$4,$5,$6,$7)',
+            [shiftId, 'product', p.id, p.name, 'trozo', parseInt(p.slice_stock) || 0, 'opening']
+          );
+        }
       }
     } catch (snapErr) {
       if (snapErr.code !== '42P01') logErr('POST /shifts/open — stock snapshot', snapErr);

@@ -323,12 +323,17 @@ function ShiftDetailModal({ shift, onClose }) {
           {/* Items summary */}
           {detail.items_summary?.length > 0 && (() => {
             const openingMap = {}
+            const openingTrozoMap = {}
             if (detail.stock_snapshots) {
               for (const s of detail.stock_snapshots) {
-                openingMap[parseInt(s.item_id)] = parseFloat(s.quantity)
+                if (s.unit === 'trozo') {
+                  openingTrozoMap[parseInt(s.item_id)] = parseInt(s.quantity)
+                } else {
+                  openingMap[parseInt(s.item_id)] = parseFloat(s.quantity)
+                }
               }
             }
-            const hasAnyStock = Object.keys(openingMap).length > 0
+            const hasAnyStock = Object.keys(openingMap).length > 0 || Object.keys(openingTrozoMap).length > 0
             const slicePct = detail.pizza_slice_pct
             return (
               <div>
@@ -358,7 +363,12 @@ function ShiftDetailModal({ shift, onClose }) {
                             </td>
                             {hasAnyStock && (
                               <td className="px-4 py-2.5 text-right text-gray-500 tabular-nums">
-                                {!isTrozo && stock !== undefined ? Math.round(stock) : '—'}
+                                {isTrozo
+                                  ? (openingTrozoMap[parseInt(item.product_id)] !== undefined
+                                      ? `${openingTrozoMap[parseInt(item.product_id)]} trozos`
+                                      : '—')
+                                  : (stock !== undefined ? Math.round(stock) : '—')
+                                }
                               </td>
                             )}
                             <td className="px-4 py-2.5 text-right text-gray-600 tabular-nums">

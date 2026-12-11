@@ -7,12 +7,14 @@ async function deductStock(client, productId, sizeId, quantity, saleId, userId, 
   const prodResult = await client.query('SELECT type FROM products WHERE id = $1', [productId]);
   if (!prodResult.rows[0]) return;
 
-  // Resolve portion multiplier
+  // Detectar si es venta de trozo y resolver multiplicador de insumos
+  let isTrozoSale = isTrozo;
   let multiplier = isHalfHalf ? 0.5 : 1;
   if (sizeId) {
     const sizeRes = await client.query('SELECT name FROM product_sizes WHERE id = $1', [sizeId]);
     const sizeName = (sizeRes.rows[0]?.name || '').toLowerCase();
     if (sizeName.includes('trozo')) {
+      isTrozoSale = true;
       const settingRes = await client.query("SELECT value FROM settings WHERE key = 'pizza_slice_pct'");
       const pct = settingRes.rows[0]?.value;
       if (pct != null) multiplier = parseFloat(pct) / 100;
@@ -23,23 +25,32 @@ async function deductStock(client, productId, sizeId, quantity, saleId, userId, 
     if (pct != null) multiplier = parseFloat(pct) / 100;
   }
 
-  const deductQty = quantity * multiplier;
   const productType = prodResult.rows[0].type;
 
-  // Descontar stock del producto
-  await client.query(
-    'UPDATE products SET stock = GREATEST(0, stock - $1) WHERE id = $2',
-    [deductQty, productId]
-  );
-  try {
+  if (isTrozoSale) {
+    // Trozo: descontar 1 unidad de slice_stock por trozo vendido
     await client.query(
-      'INSERT INTO product_stock_movements (product_id, type, quantity, reason, reference_id, created_by) VALUES ($1, $2, $3, $4, $5, $6)',
-      [productId, 'venta', -deductQty, `Venta #${saleId}`, saleId, userId]
+      'UPDATE products SET slice_stock = GREATEST(0, slice_stock - $1) WHERE id = $2',
+      [quantity, productId]
     );
-  } catch {}
+  } else {
+    // Pizza entera u otro producto: descontar stock normal
+    const deductQty = quantity * multiplier;
+    await client.query(
+      'UPDATE products SET stock = GREATEST(0, stock - $1) WHERE id = $2',
+      [deductQty, productId]
+    );
+    try {
+      await client.query(
+        'INSERT INTO product_stock_movements (product_id, type, quantity, reason, reference_id, created_by) VALUES ($1, $2, $3, $4, $5, $6)',
+        [productId, 'venta', -deductQty, `Venta #${saleId}`, saleId, userId]
+      );
+    } catch {}
+  }
 
-  // Descontar insumos via receta (elaborado)
+  // Descontar insumos via receta (elaborado) — siempre en proporción al multiplier
   if (productType === 'elaborado') {
+    const supplyQty = quantity * multiplier;
     let recipeQuery = 'SELECT r.*, s.stock FROM recipes r JOIN supplies s ON r.supply_id = s.id WHERE r.product_id = $1';
     const recipeParams = [productId];
     if (sizeId) {
@@ -50,7 +61,7 @@ async function deductStock(client, productId, sizeId, quantity, saleId, userId, 
     }
     const recipes = await client.query(recipeQuery, recipeParams);
     for (const recipe of recipes.rows) {
-      const supplyDeduct = parseFloat(recipe.quantity) * deductQty;
+      const supplyDeduct = parseFloat(recipe.quantity) * supplyQty;
       await client.query(
         'UPDATE supplies SET stock = GREATEST(0, stock - $1) WHERE id = $2',
         [supplyDeduct, recipe.supply_id]
@@ -327,11 +338,15 @@ router.delete('/:id', requireAdmin, async (req, res) => {
           isTrozo = (sizeRes.rows[0]?.name || '').toLowerCase().includes('trozo');
         }
         if (isTrozo) {
+          // Trozo: restore slice_stock (not products.stock)
+          await client.query('UPDATE products SET slice_stock = slice_stock + $1 WHERE id = $2', [qty, item.product_id]);
+          // Set multiplier for supply restoration below
           const settingRes = await client.query("SELECT value FROM settings WHERE key = 'pizza_slice_pct'");
           const pct = settingRes.rows[0]?.value;
           if (pct != null) multiplier = parseFloat(pct) / 100;
+        } else {
+          await client.query('UPDATE products SET stock = stock + $1 WHERE id = $2', [qty * multiplier, item.product_id]);
         }
-        await client.query('UPDATE products SET stock = stock + $1 WHERE id = $2', [qty * multiplier, item.product_id]);
       }
 
       // Restaurar insumos via receta (elaborado)

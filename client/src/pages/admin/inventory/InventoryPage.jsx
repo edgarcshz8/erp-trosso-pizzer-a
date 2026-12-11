@@ -5,7 +5,7 @@ import { formatCLP } from '../../../lib/format'
 import toast from 'react-hot-toast'
 import Modal from '../../../components/Modal'
 import Badge from '../../../components/Badge'
-import { PlusIcon, PencilIcon, ArrowUpIcon, AdjustmentsHorizontalIcon, ClockIcon } from '@heroicons/react/24/outline'
+import { PlusIcon, PencilIcon, ArrowUpIcon, AdjustmentsHorizontalIcon, ClockIcon, Squares2X2Icon } from '@heroicons/react/24/outline'
 import LoadingSpinner from '../../../components/LoadingSpinner'
 
 // ─── Supply components ───────────────────────────────────────────────────────
@@ -234,6 +234,44 @@ function ProductAdjustModal({ product, onSave, onClose }) {
   )
 }
 
+function ProductSliceModal({ product, onSave, onClose }) {
+  const [form, setForm] = useState({ quantity: '', type: 'agregar' })
+  const [loading, setLoading] = useState(false)
+
+  const handleSubmit = async () => {
+    if (!form.quantity || parseInt(form.quantity) <= 0) return toast.error('Cantidad inválida')
+    setLoading(true)
+    try {
+      const qty = form.type === 'merma' ? -Math.abs(parseInt(form.quantity)) : Math.abs(parseInt(form.quantity))
+      await api.post(`/products/${product.id}/slice-adjust`, { quantity: qty })
+      toast.success(form.type === 'merma' ? 'Merma de trozos registrada' : 'Trozos agregados')
+      onSave()
+    } catch (err) {
+      toast.error(err.response?.data?.error || 'Error')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  return (
+    <Modal open={true} onClose={onClose} title={`Trozos disponibles: ${product.name}`} size="sm"
+      footer={<><button onClick={onClose} className="btn-ghost">Cancelar</button><button onClick={handleSubmit} disabled={loading} className="btn-primary">{loading ? 'Guardando...' : 'Registrar'}</button></>}>
+      <div className="space-y-3">
+        <div className="bg-orange-50 rounded-xl p-3 text-sm">
+          <div className="text-gray-500">Trozos en inventario: <span className="font-bold text-orange-600">{product.slice_stock ?? 0}</span></div>
+        </div>
+        <div><label className="label">Acción</label>
+          <select className="input" value={form.type} onChange={e => setForm(f => ({ ...f, type: e.target.value }))}>
+            <option value="agregar">Agregar trozos</option>
+            <option value="merma">Merma de trozos</option>
+          </select>
+        </div>
+        <div><label className="label">Cantidad de trozos *</label><input type="number" className="input" value={form.quantity} onChange={e => setForm(f => ({ ...f, quantity: e.target.value }))} min="1" step="1" placeholder="0" /></div>
+      </div>
+    </Modal>
+  )
+}
+
 function ProductMovementsDrawer({ product, onClose }) {
   const [movements, setMovements] = useState([])
 
@@ -291,6 +329,7 @@ export default function InventoryPage() {
   const [productPurchasing, setProductPurchasing] = useState(null)
   const [productAdjusting, setProductAdjusting] = useState(null)
   const [productMovements, setProductMovements] = useState(null)
+  const [productSliceAdjusting, setProductSliceAdjusting] = useState(null)
 
   const load = async () => {
     setLoading(true)
@@ -459,6 +498,11 @@ export default function InventoryPage() {
                         <span className={parseFloat(p.stock || 0) > 0 ? 'text-gray-800' : 'text-red-500'}>
                           {Math.round(parseFloat(p.stock || 0))}
                         </span>
+                        {p.is_pizza && (
+                          <div className="text-xs text-orange-500 font-normal mt-0.5">
+                            {p.slice_stock ?? 0} trozos
+                          </div>
+                        )}
                       </td>
                       <td className="px-4 py-3">
                         <div className="flex justify-end gap-1">
@@ -468,6 +512,11 @@ export default function InventoryPage() {
                           <button onClick={() => setProductAdjusting(p)} title="Merma / Ajuste" className="p-1.5 hover:bg-amber-50 text-gray-400 hover:text-amber-600 rounded-lg transition-colors">
                             <AdjustmentsHorizontalIcon className="w-4 h-4" />
                           </button>
+                          {p.is_pizza && (
+                            <button onClick={() => setProductSliceAdjusting(p)} title="Gestionar trozos" className="p-1.5 hover:bg-orange-50 text-gray-400 hover:text-orange-600 rounded-lg transition-colors">
+                              <Squares2X2Icon className="w-4 h-4" />
+                            </button>
+                          )}
                           <button onClick={() => setProductMovements(p)} title="Ver movimientos" className="p-1.5 hover:bg-blue-50 text-gray-400 hover:text-blue-600 rounded-lg transition-colors">
                             <ClockIcon className="w-4 h-4" />
                           </button>
@@ -492,6 +541,7 @@ export default function InventoryPage() {
       {/* Product modals */}
       {productPurchasing && <ProductPurchaseModal product={productPurchasing} onSave={() => { setProductPurchasing(null); loadProducts() }} onClose={() => setProductPurchasing(null)} />}
       {productAdjusting && <ProductAdjustModal product={productAdjusting} onSave={() => { setProductAdjusting(null); loadProducts() }} onClose={() => setProductAdjusting(null)} />}
+      {productSliceAdjusting && <ProductSliceModal product={productSliceAdjusting} onSave={() => { setProductSliceAdjusting(null); loadProducts() }} onClose={() => setProductSliceAdjusting(null)} />}
       {productMovements && <ProductMovementsDrawer product={productMovements} onClose={() => setProductMovements(null)} />}
     </Layout>
   )
