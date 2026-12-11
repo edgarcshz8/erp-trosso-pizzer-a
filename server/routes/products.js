@@ -225,23 +225,60 @@ router.delete('/:id', requireAdmin, async (req, res) => {
 // POST /api/products/:id/slice-adjust — ajusta trozos disponibles
 router.post('/:id/slice-adjust', requireAuth, async (req, res) => {
   const { id } = req.params;
-  const { quantity, type, reason } = req.body; // quantity ya con signo (positivo=agregar, negativo=merma)
+  const { quantity, deduct_supplies } = req.body; // quantity ya con signo (positivo=agregar, negativo=merma)
   if (!quantity) return res.status(400).json({ error: 'Cantidad requerida' });
 
+  const client = await pool.connect();
   try {
-    const qty = parseInt(quantity);
-    const prodResult = await pool.query('SELECT * FROM products WHERE id = $1 AND active = true', [id]);
-    if (!prodResult.rows[0]) return res.status(404).json({ error: 'Producto no encontrado' });
+    await client.query('BEGIN');
 
-    const newSliceStock = Math.max(0, (prodResult.rows[0].slice_stock || 0) + qty);
-    const result = await pool.query(
+    const qty = parseInt(quantity);
+    const prodResult = await client.query('SELECT * FROM products WHERE id = $1 AND active = true', [id]);
+    if (!prodResult.rows[0]) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ error: 'Producto no encontrado' });
+    }
+    const product = prodResult.rows[0];
+
+    const newSliceStock = Math.max(0, (product.slice_stock || 0) + qty);
+    const result = await client.query(
       'UPDATE products SET slice_stock = $1 WHERE id = $2 RETURNING slice_stock',
       [newSliceStock, id]
     );
+
+    // Descontar insumos via receta solo si es elaborado, se están agregando trozos y el flag está activo
+    const shouldDeduct = (deduct_supplies === true || deduct_supplies === 'true') && qty > 0 && product.type === 'elaborado';
+    if (shouldDeduct) {
+      const slicePctRes = await client.query("SELECT value FROM settings WHERE key = 'pizza_slice_pct'");
+      const pct = slicePctRes.rows[0]?.value ? parseFloat(slicePctRes.rows[0].value) : null;
+      if (pct != null) {
+        const supplyQty = qty * (pct / 100); // trozos → fracción de pizza entera
+        const recipes = await client.query(
+          'SELECT r.*, s.name as supply_name FROM recipes r JOIN supplies s ON r.supply_id = s.id WHERE r.product_id = $1 AND r.size_id IS NULL',
+          [id]
+        );
+        for (const recipe of recipes.rows) {
+          const deductQty = parseFloat(recipe.quantity) * supplyQty;
+          await client.query(
+            'UPDATE supplies SET stock = GREATEST(0, stock - $1) WHERE id = $2',
+            [deductQty, recipe.supply_id]
+          );
+          await client.query(
+            'INSERT INTO stock_movements (supply_id, type, quantity, reason, created_by) VALUES ($1, $2, $3, $4, $5)',
+            [recipe.supply_id, 'ajuste', -deductQty, `Trozos ${product.name} (${qty} trozos)`, req.user.id]
+          );
+        }
+      }
+    }
+
+    await client.query('COMMIT');
     res.json({ slice_stock: result.rows[0].slice_stock });
   } catch (err) {
+    await client.query('ROLLBACK');
     console.error(err);
     res.status(500).json({ error: 'Error de servidor' });
+  } finally {
+    client.release();
   }
 });
 

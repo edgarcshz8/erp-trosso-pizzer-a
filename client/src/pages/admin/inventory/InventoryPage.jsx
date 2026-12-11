@@ -235,7 +235,7 @@ function ProductAdjustModal({ product, onSave, onClose }) {
 }
 
 function ProductSliceModal({ product, onSave, onClose }) {
-  const [form, setForm] = useState({ quantity: '', type: 'agregar' })
+  const [form, setForm] = useState({ quantity: '', type: 'agregar', deduct_supplies: true })
   const [loading, setLoading] = useState(false)
 
   const handleSubmit = async () => {
@@ -243,7 +243,7 @@ function ProductSliceModal({ product, onSave, onClose }) {
     setLoading(true)
     try {
       const qty = form.type === 'merma' ? -Math.abs(parseInt(form.quantity)) : Math.abs(parseInt(form.quantity))
-      await api.post(`/products/${product.id}/slice-adjust`, { quantity: qty })
+      await api.post(`/products/${product.id}/slice-adjust`, { quantity: qty, deduct_supplies: form.deduct_supplies })
       toast.success(form.type === 'merma' ? 'Merma de trozos registrada' : 'Trozos agregados')
       onSave()
     } catch (err) {
@@ -267,6 +267,12 @@ function ProductSliceModal({ product, onSave, onClose }) {
           </select>
         </div>
         <div><label className="label">Cantidad de trozos *</label><input type="number" className="input" value={form.quantity} onChange={e => setForm(f => ({ ...f, quantity: e.target.value }))} min="1" step="1" placeholder="0" /></div>
+        {form.type === 'agregar' && product.type === 'elaborado' && (
+          <label className="flex items-center gap-2 cursor-pointer select-none">
+            <input type="checkbox" className="w-4 h-4 accent-brand-red" checked={form.deduct_supplies} onChange={e => setForm(f => ({ ...f, deduct_supplies: e.target.checked }))} />
+            <span className="text-sm text-gray-700">Descontar insumos según receta</span>
+          </label>
+        )}
       </div>
     </Modal>
   )
