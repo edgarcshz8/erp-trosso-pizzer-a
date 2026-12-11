@@ -1,5 +1,7 @@
 export const formatCLP = (n) => `$${Math.round(n || 0).toLocaleString('es-CL')}`
 
+export const formatQty = (n) => (parseFloat(n) || 0).toLocaleString('es-CL', { maximumFractionDigits: 3 })
+
 export const formatDate = (d) => {
   if (!d) return ''
   try {

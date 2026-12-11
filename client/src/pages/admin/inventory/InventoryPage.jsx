@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react'
 import Layout from '../../../components/Layout'
 import api from '../../../lib/api'
-import { formatCLP } from '../../../lib/format'
+import { formatCLP, formatQty } from '../../../lib/format'
 import toast from 'react-hot-toast'
 import Modal from '../../../components/Modal'
 import Badge from '../../../components/Badge'
@@ -80,7 +80,7 @@ function PurchaseModal({ supply, onSave, onClose }) {
       footer={<><button onClick={onClose} className="btn-ghost">Cancelar</button><button onClick={handleSubmit} disabled={loading} className="btn-primary">{loading ? 'Guardando...' : 'Registrar'}</button></>}>
       <div className="space-y-3">
         <div className="bg-gray-50 rounded-xl p-3 text-sm">
-          <div className="text-gray-500">Stock actual: <span className="font-bold text-gray-800">{parseFloat(parseFloat(supply.stock).toFixed(3))} {supply.unit}</span></div>
+          <div className="text-gray-500">Stock actual: <span className="font-bold text-gray-800">{formatQty(supply.stock)} {supply.unit}</span></div>
           <div className="text-gray-500">Costo promedio: <span className="font-bold text-gray-800">{formatCLP(supply.avg_cost)}/{supply.unit}</span></div>
         </div>
         <div><label className="label">Cantidad a ingresar ({supply.unit}) *</label><input type="number" className="input" value={form.quantity} onChange={e => setForm(f => ({ ...f, quantity: e.target.value }))} min="0.001" step="0.001" /></div>
@@ -145,7 +145,7 @@ function MovementsDrawer({ supply, onClose }) {
                 <td className="py-2 text-gray-500">{new Date(m.created_at).toLocaleString('es-CL')}</td>
                 <td className="py-2"><Badge variant={m.type === 'compra' ? 'success' : m.type === 'venta' ? 'info' : 'warning'}>{m.type}</Badge></td>
                 <td className={`py-2 text-right font-mono font-semibold ${parseFloat(m.quantity) >= 0 ? 'text-emerald-600' : 'text-red-500'}`}>
-                  {parseFloat(m.quantity) >= 0 ? '+' : ''}{parseFloat(parseFloat(m.quantity).toFixed(3))} {supply.unit}
+                  {parseFloat(m.quantity) >= 0 ? '+' : ''}{formatQty(m.quantity)} {supply.unit}
                 </td>
                 <td className="py-2 text-gray-400 text-xs">{m.reason || '-'}</td>
               </tr>
@@ -432,9 +432,9 @@ export default function InventoryPage() {
                       </td>
                       <td className="px-4 py-3 text-sm text-gray-500">{s.unit}</td>
                       <td className={`px-4 py-3 text-right font-semibold text-sm ${s.low_stock ? 'text-amber-600' : 'text-gray-800'}`}>
-                        {parseFloat(parseFloat(s.stock).toFixed(3))}
+                        {formatQty(s.stock)}
                       </td>
-                      <td className="px-4 py-3 text-right text-sm text-gray-400">{parseFloat(parseFloat(s.min_stock).toFixed(3))}</td>
+                      <td className="px-4 py-3 text-right text-sm text-gray-400">{formatQty(s.min_stock)}</td>
                       <td className="px-4 py-3 text-right text-sm text-gray-600">{formatCLP(s.avg_cost)}</td>
                       <td className="px-4 py-3 text-right text-sm font-medium text-gray-700">{formatCLP(parseFloat(s.stock) * parseFloat(s.avg_cost))}</td>
                       <td className="px-4 py-3">
